@@ -1,0 +1,2727 @@
+// ============================================================================
+// Paper2Audio Whiteboard Studio v3.0 — Full AI & Vector Sketch Engine
+// 1. AIDirectorV3: Full Gemini AI Scene Segmentation + Custom SVG Art Generation
+// 2. ArtDirectorV3: 12 Semantic Scene Types + Offline Multi-Element Fallback
+// 3. IllustrationEngineV3: Custom AI SVG Parser (getPointAtLength) + Procedural + Doodle Pack
+// 4. LayoutEngineV3: Bounding-Box Collision Avoidance + Aspect Ratios + Quality Gate
+// 5. HandEngineV3: Exact Curve Tangent Rotation, Pen Lift & Double-Pass Sketch Ink
+// ============================================================================
+
+const WB3_SCENE_TYPES = [
+  'illustrated_concept',
+  'people_activity',
+  'environment_objects',
+  'flowchart',
+  'mindmap',
+  'chart_data',
+  'comparison_before_after',
+  'timeline_sequence',
+  'step_by_step',
+  'visual_metaphor',
+  'multi_relationship',
+  'visual_summary'
+];
+
+const WB3_SCENE_TYPE_LABELS = {
+  illustrated_concept: 'مشهد توضيحي مرسوم',
+  people_activity: 'أشخاص وأنشطة',
+  environment_objects: 'مبانٍ وبيئات وأشياء',
+  flowchart: 'مخطط تدفق',
+  mindmap: 'خريطة ذهنية',
+  chart_data: 'رسم بياني ومؤشرات',
+  comparison_before_after: 'مقارنة قبل وبعد',
+  timeline_sequence: 'تسلسل زمني',
+  step_by_step: 'خطوات وإجراءات',
+  visual_metaphor: 'تشبيه واستعارة بصرية',
+  multi_relationship: 'علاقات متعددة',
+  visual_summary: 'تلخيص بصري'
+};
+
+const WB3_ASPECT_RATIOS = {
+  '16:9': { w: 1280, h: 720, label: 'YouTube 16:9 (1280×720)' },
+  '9:16': { w: 720, h: 1280, label: 'Shorts/Reels 9:16 (720×1280)' },
+  '1:1':  { w: 1080, h: 1080, label: 'Square 1:1 (1080×1080)' }
+};
+
+// ---------- SVG Path & Shape Sampler (AI Custom SVG -> Smooth Polylines + Fills) ----------
+const WB3_SvgCache = new Map();
+
+function WB3_elementToPathD(node) {
+  const tag = node.tagName.toLowerCase();
+  if (tag === 'path') return node.getAttribute('d') || '';
+  if (tag === 'line') {
+    const x1 = parseFloat(node.getAttribute('x1') || 0), y1 = parseFloat(node.getAttribute('y1') || 0);
+    const x2 = parseFloat(node.getAttribute('x2') || 0), y2 = parseFloat(node.getAttribute('y2') || 0);
+    return `M${x1},${y1} L${x2},${y2}`;
+  }
+  if (tag === 'rect') {
+    const x = parseFloat(node.getAttribute('x') || 0), y = parseFloat(node.getAttribute('y') || 0);
+    const w = parseFloat(node.getAttribute('width') || 0), h = parseFloat(node.getAttribute('height') || 0);
+    if (w <= 0 || h <= 0) return '';
+    return `M${x},${y} L${x + w},${y} L${x + w},${y + h} L${x},${y + h} Z`;
+  }
+  if (tag === 'circle') {
+    const cx = parseFloat(node.getAttribute('cx') || 0), cy = parseFloat(node.getAttribute('cy') || 0);
+    const r = parseFloat(node.getAttribute('r') || 0);
+    if (r <= 0) return '';
+    return `M${cx - r},${cy} A${r},${r} 0 1,0 ${cx + r},${cy} A${r},${r} 0 1,0 ${cx - r},${cy} Z`;
+  }
+  if (tag === 'ellipse') {
+    const cx = parseFloat(node.getAttribute('cx') || 0), cy = parseFloat(node.getAttribute('cy') || 0);
+    const rx = parseFloat(node.getAttribute('rx') || 0), ry = parseFloat(node.getAttribute('ry') || 0);
+    if (rx <= 0 || ry <= 0) return '';
+    return `M${cx - rx},${cy} A${rx},${ry} 0 1,0 ${cx + rx},${cy} A${rx},${ry} 0 1,0 ${cx - rx},${cy} Z`;
+  }
+  if (tag === 'polyline' || tag === 'polygon') {
+    const pts = (node.getAttribute('points') || '').trim().split(/[\s,]+/).map(Number);
+    if (pts.length < 4) return '';
+    let d = `M${pts[0]},${pts[1]}`;
+    for (let i = 2; i + 1 < pts.length; i += 2) d += ` L${pts[i]},${pts[i + 1]}`;
+    if (tag === 'polygon') d += ' Z';
+    return d;
+  }
+  return '';
+}
+
+function WB3_parseCustomSvg(svgMarkup) {
+  if (!svgMarkup || typeof svgMarkup !== 'string') return null;
+  if (WB3_SvgCache.has(svgMarkup)) return WB3_SvgCache.get(svgMarkup);
+
+  try {
+    const doc = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
+    const svgEl = doc.querySelector('svg');
+    if (!svgEl) return null;
+
+    const vbAttr = (svgEl.getAttribute('viewBox') || '0 0 800 480').trim().split(/[\s,]+/).map(Number);
+    const vbX = vbAttr[0] || 0, vbY = vbAttr[1] || 0;
+    const vbW = vbAttr[2] || 800, vbH = vbAttr[3] || 480;
+
+    if (!WB.svgBox) {
+      WB.svgBox = document.createElement('div');
+      WB.svgBox.style.cssText = 'position:absolute;left:-9999px;top:-9999px;width:24px;height:24px;visibility:hidden;pointer-events:none;';
+      document.body.appendChild(WB.svgBox);
+    }
+    const NS = 'http://www.w3.org/2000/svg';
+    const hostSvg = document.createElementNS(NS, 'svg');
+    hostSvg.setAttribute('viewBox', `${vbX} ${vbY} ${vbW} ${vbH}`);
+    WB.svgBox.appendChild(hostSvg);
+
+    const strokes = [];
+    const shapes = svgEl.querySelectorAll('path, circle, ellipse, rect, line, polyline, polygon');
+    shapes.forEach((node) => {
+      const d = WB3_elementToPathD(node);
+      if (!d) return;
+      const pEl = document.createElementNS(NS, 'path');
+      pEl.setAttribute('d', d);
+      const transforms = [];
+      let cur = node;
+      while (cur && cur !== svgEl) {
+        const tf = cur.getAttribute && cur.getAttribute('transform');
+        if (tf) transforms.unshift(tf);
+        cur = cur.parentElement;
+      }
+      if (transforms.length) pEl.setAttribute('transform', transforms.join(' '));
+      hostSvg.appendChild(pEl);
+      let len = 0;
+      try { len = pEl.getTotalLength(); } catch (e) {}
+      if (!(len > 0.5)) return;
+
+      let ctm = null;
+      try {
+        const hostCtm = hostSvg.getScreenCTM();
+        const nodeCtm = pEl.getScreenCTM();
+        if (hostCtm && nodeCtm) ctm = hostCtm.inverse().multiply(nodeCtm);
+      } catch (e) {}
+      const steps = Math.min(80, Math.max(12, Math.ceil(len * 0.25)));
+      const pts = [];
+      for (let s = 0; s <= steps; s++) {
+        let pt = pEl.getPointAtLength((len * s) / steps);
+        if (ctm && typeof DOMPoint !== 'undefined') {
+          pt = new DOMPoint(pt.x, pt.y).matrixTransform(ctm);
+        }
+        pts.push({ x: (pt.x - vbX) / vbW, y: (pt.y - vbY) / vbH });
+      }
+      const strokeAttr = node.getAttribute('stroke') || svgEl.getAttribute('stroke');
+      const fillAttr = node.getAttribute('fill') || svgEl.getAttribute('fill') || 'none';
+      const hasFill = fillAttr && fillAttr !== 'none' && fillAttr !== 'transparent';
+      const sw = parseFloat(node.getAttribute('stroke-width') || svgEl.getAttribute('stroke-width') || '3.0');
+      const effectiveStroke = (strokeAttr && strokeAttr !== 'none') ? strokeAttr : (hasFill ? '#2C221E' : '#2C221E');
+      strokes.push({
+        pts,
+        len,
+        stroke: effectiveStroke,
+        fill: hasFill ? fillAttr : null,
+        sw: Math.max(1.5, Math.min(8, sw)),
+        path2d: typeof Path2D !== 'undefined' ? new Path2D(d) : null
+      });
+    });
+
+    // Nearest-neighbor TSP stroke ordering so the drawing hand moves smoothly without jumping
+    if (strokes.length > 2) {
+      const rem = strokes.slice().sort((a, b) => (b.len || 0) - (a.len || 0));
+      const ordered = [rem.shift()];
+      while (rem.length) {
+        const prev = ordered[ordered.length - 1];
+        const endPt = prev.pts[prev.pts.length - 1] || { x: 0, y: 0 };
+        let bestIdx = 0, bestDist = Infinity;
+        for (let i = 0; i < rem.length; i++) {
+          const sPt = rem[i].pts[0] || { x: 0, y: 0 };
+          const dist = Math.hypot(sPt.x - endPt.x, sPt.y - endPt.y);
+          if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+        }
+        ordered.push(rem.splice(bestIdx, 1)[0]);
+      }
+      strokes.splice(0, strokes.length, ...ordered);
+    }
+
+    if (hostSvg.parentElement) hostSvg.parentElement.removeChild(hostSvg);
+    const parsed = { vbX, vbY, vbW, vbH, strokes };
+    WB3_SvgCache.set(svgMarkup, parsed);
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
+
+// ---------- Double-Pass Organic Marker Stroke + Exact Curve Tangent ----------
+function WB3_strokePolyWithAngle(ctx, pts, p, opts = {}) {
+  if (!pts || pts.length < 2 || p <= 0) return null;
+  const lens = [0];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    lens.push(total);
+  }
+  if (total < 0.5) return null;
+  const target = total * Math.max(0, Math.min(1, p));
+
+  const tracePass = (ox, oy) => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x + ox, pts[0].y + oy);
+    let lx = pts[0].x, ly = pts[0].y, ang = 0;
+    for (let i = 1; i < pts.length; i++) {
+      if (lens[i] <= target) {
+        ctx.lineTo(pts[i].x + ox, pts[i].y + oy);
+        lx = pts[i].x; ly = pts[i].y;
+        ang = Math.atan2(pts[i].y - pts[i - 1].y, pts[i].x - pts[i - 1].x);
+      } else {
+        const seg = lens[i] - lens[i - 1] || 1;
+        const f = (target - lens[i - 1]) / seg;
+        lx = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f;
+        ly = pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f;
+        ang = Math.atan2(pts[i].y - pts[i - 1].y, pts[i].x - pts[i - 1].x);
+        ctx.lineTo(lx + ox, ly + oy);
+        break;
+      }
+    }
+    ctx.stroke();
+    return { lx, ly, ang };
+  };
+
+  const main = tracePass(0, 0);
+  // Subtle organic second ink pass for authentic hand-drawn marker texture
+  if (opts.sketch !== false) {
+    ctx.save();
+    ctx.globalAlpha = (ctx.globalAlpha || 1) * 0.25;
+    ctx.lineWidth = Math.max(1, (ctx.lineWidth || 3) * 0.65);
+    tracePass(0.9, 0.7);
+    ctx.restore();
+  }
+
+  const dp = ctx.getTransform().transformPoint({ x: main.lx, y: main.ly });
+  return { x: dp.x, y: dp.y, angle: main.ang, drawing: p < 0.995 };
+}
+
+// ---------- 1. IllustrationEngineV3 (AI SVG + Doodle Pack + Procedural) ----------
+const IllustrationEngineV3 = {
+  catalog: [
+    'person_standing','person_thinking','person_presenting','person_working','person_celebrating',
+    'team_group','customer_crowd','small_shop','office_building','growing_company','house',
+    'hospital','school','city_skyline','tree','road','sun_clouds','laptop','server_cloud',
+    'smartphone','ai_brain','microscope','dna_helix','book_open','rocket','car_truck',
+    'gears_system','lightbulb_idea','scale_balance','bridge','seed_to_tree','target_goal',
+    'coins_money','shield_security','heart_health','globe_world','bar_chart','line_growth_chart',
+    'pie_chart','cycle_loop','staircase_steps'
+  ],
+
+  pickIllustrationForText(text, fallback = 'lightbulb_idea') {
+    const t = String(text || '').toLowerCase();
+    const rules = [
+      [/grow|expand|startup|business|company|enterprise|scale up|شركة|نمو|توسع/, 'growing_company'],
+      [/shop|store|retail|local|متجر/, 'small_shop'],
+      [/office|headquarter|corporate|مكتب/, 'office_building'],
+      [/team|group|staff|employees|colleague|فريق|موظف/, 'team_group'],
+      [/customer|client|crowd|audience|users|عملاء|جمهور/, 'customer_crowd'],
+      [/think|wonder|question|idea|ponder|فكر|تساؤل/, 'person_thinking'],
+      [/present|teach|explain|lecture|coach|شرح|عرض/, 'person_presenting'],
+      [/work|code|write|desk|study|عمل|دراسة/, 'person_working'],
+      [/success|win|celebrat|happy|achieve|نجاح|فوز/, 'person_celebrating'],
+      [/person|human|user|people|author|شخص|إنسان/, 'person_standing'],
+      [/ai|neural|brain|intelligence|mind|cognitive|ذكاء|دماغ/, 'ai_brain'],
+      [/heart|blood|pulse|cardio|قلب|دم/, 'heart_health'],
+      [/hospital|clinic|doctor|medical|health|مستشفى|طب/, 'hospital'],
+      [/school|university|campus|education|مدرسة|جامعة/, 'school'],
+      [/dna|gene|biology|cell|حمض|خلية/, 'dna_helix'],
+      [/microscope|lab|research|experiment|مختبر|بحث/, 'microscope'],
+      [/server|cloud|network|internet|database|سحابة|خادم/, 'server_cloud'],
+      [/laptop|computer|software|program|حاسوب|برمجة/, 'laptop'],
+      [/phone|mobile|app|هاتف|تطبيق/, 'smartphone'],
+      [/book|read|paper|article|learn|كتاب|ورقة/, 'book_open'],
+      [/rocket|launch|fast|space|صاروخ|انطلاق/, 'rocket'],
+      [/car|truck|transport|delivery|vehicle|سيارة|نقل/, 'car_truck'],
+      [/gear|system|process|engine|workflow|نظام|تروس/, 'gears_system'],
+      [/balance|law|justice|tradeoff|compare|ميزان|مقارنة/, 'scale_balance'],
+      [/bridge|connect|link|transition|جسر|ربط/, 'bridge'],
+      [/seed|plant|nature|habit|compound|بذرة|شجرة|عادة/, 'seed_to_tree'],
+      [/tree|forest|eco|green|شجرة|بيئة/, 'tree'],
+      [/road|path|journey|way|طريق|مسار/, 'road'],
+      [/city|urban|skyline|مدينة/, 'city_skyline'],
+      [/house|home|family|منزل|بيت/, 'house'],
+      [/target|goal|aim|focus|هدف/, 'target_goal'],
+      [/money|finance|invest|dollar|profit|revenue|مال|استثمار|ربح/, 'coins_money'],
+      [/shield|security|protect|safe|أمان|حماية/, 'shield_security'],
+      [/globe|world|global|earth|عالم|كرة/, 'globe_world'],
+      [/chart|stat|percent|data|metric|رسم|إحصاء/, 'line_growth_chart'],
+      [/stair|step|stage|level|خطوة|سلم/, 'staircase_steps'],
+      [/cycle|loop|repeat|feedback|دورة|تكرار/, 'cycle_loop'],
+      [/plan|schedule|planner|notebook|calendar|habit|routine|monday|wednesday|sunday|خطة|جدول|دفتر|عادة/, 'planner_notebook'],
+      [/time|hour|clock|morning|evening|noon|minute|وقت|ساعة|صباح|مساء/, 'clock_time'],
+      [/fail|collapse|flaw|bug|error|broken|ruin|guilt|فشل|خطأ|خلل/, 'broken_plan'],
+    ];
+    for (const [re, name] of rules) {
+      if (re.test(t)) return name;
+    }
+    return fallback;
+  },
+
+  drawAiSvg(ctx, svgMarkup, box, progress, ink, accent) {
+    const parsed = WB3_parseCustomSvg(svgMarkup);
+    if (!parsed || !parsed.strokes.length) return null;
+    const total = parsed.strokes.length;
+    let tip = null;
+
+    // Soft color fills fade in progressively as shapes finish (aligned with transformed pts)
+    if (progress > 0.35) {
+      ctx.save();
+      parsed.strokes.forEach((st, idx) => {
+        if (!st.fill || !st.pts || st.pts.length < 3) return;
+        const sEnd = ((idx + 1) / total) * 0.90;
+        const fp = Math.max(0, Math.min(1, (progress - sEnd * 0.7) / 0.25));
+        if (fp <= 0) return;
+        ctx.globalAlpha = fp * 0.72;
+        ctx.fillStyle = st.fill;
+        ctx.beginPath();
+        st.pts.forEach((pt, k) => {
+          const px = box.x + pt.x * box.w;
+          const py = box.y + pt.y * box.h;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    // Progressive stroke-by-stroke drawing
+    parsed.strokes.forEach((st, idx) => {
+      const s0 = (idx / total) * 0.90;
+      const s1 = ((idx + 1.15) / total) * 0.95;
+      const localP = Math.max(0, Math.min(1, (progress - s0) / Math.max(0.05, s1 - s0)));
+      if (localP <= 0) return;
+      const scaledPts = st.pts.map(pt => ({
+        x: box.x + pt.x * box.w,
+        y: box.y + pt.y * box.h
+      }));
+      ctx.save();
+      ctx.strokeStyle = st.stroke || ink;
+      ctx.lineWidth = st.sw;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const tTip = WB3_strokePolyWithAngle(ctx, scaledPts, localP);
+      if (localP > 0 && localP < 1 && tTip) tip = tTip;
+      else if (localP >= 1 && !tip && tTip) tip = tTip;
+      ctx.restore();
+    });
+
+    return tip;
+  },
+
+  getPaths(name, accent = '#C26D2D') {
+    const circle = (cx, cy, r, n = 22) => {
+      const pts = [];
+      for (let i = 0; i <= n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+      }
+      return pts;
+    };
+    const rect = (x, y, w, h) => [
+      { x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }, { x, y }
+    ];
+    const arc = (cx, cy, r, a0, a1, n = 14) => {
+      const pts = [];
+      for (let i = 0; i <= n; i++) {
+        const a = a0 + (i / n) * (a1 - a0);
+        pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+      }
+      return pts;
+    };
+    const P = {
+      person_standing: () => [
+        { pts: circle(50, 22, 11), role: 'structure', fill: '#FCD5B5' },
+        { pts: [{ x: 46, y: 20 }, { x: 46.5, y: 20.5 }], role: 'detail' },
+        { pts: [{ x: 54, y: 20 }, { x: 54.5, y: 20.5 }], role: 'detail' },
+        { pts: arc(50, 23, 5, 0.2, Math.PI - 0.2, 8), role: 'detail' },
+        { pts: [{ x: 38, y: 37 }, { x: 62, y: 37 }, { x: 58, y: 64 }, { x: 42, y: 64 }, { x: 38, y: 37 }], role: 'structure', fill: accent },
+        { pts: [{ x: 38, y: 40 }, { x: 26, y: 56 }], role: 'structure' },
+        { pts: [{ x: 62, y: 40 }, { x: 74, y: 56 }], role: 'structure' },
+        { pts: [{ x: 44, y: 64 }, { x: 41, y: 92 }], role: 'structure' },
+        { pts: [{ x: 56, y: 64 }, { x: 59, y: 92 }], role: 'structure' },
+      ],
+      person_thinking: () => [
+        { pts: circle(44, 26, 11), role: 'structure', fill: '#FCD5B5' },
+        { pts: [{ x: 40, y: 24 }, { x: 40.5, y: 24.5 }], role: 'detail' },
+        { pts: [{ x: 48, y: 24 }, { x: 48.5, y: 24.5 }], role: 'detail' },
+        { pts: [{ x: 34, y: 39 }, { x: 54, y: 39 }, { x: 52, y: 67 }, { x: 36, y: 67 }, { x: 34, y: 39 }], role: 'structure', fill: accent },
+        { pts: [{ x: 54, y: 44 }, { x: 63, y: 38 }, { x: 52, y: 32 }], role: 'structure' },
+        { pts: [{ x: 34, y: 44 }, { x: 26, y: 58 }], role: 'structure' },
+        { pts: [{ x: 39, y: 67 }, { x: 37, y: 92 }], role: 'structure' },
+        { pts: [{ x: 49, y: 67 }, { x: 52, y: 92 }], role: 'structure' },
+        { pts: circle(64, 24, 2.5, 10), role: 'accent' },
+        { pts: circle(71, 18, 4, 12), role: 'accent' },
+        { pts: circle(82, 13, 9, 16), role: 'accent', fill: '#FEF3C7' },
+      ],
+      person_presenting: () => [
+        { pts: circle(26, 26, 9), role: 'structure', fill: '#FCD5B5' },
+        { pts: [{ x: 18, y: 37 }, { x: 34, y: 37 }, { x: 33, y: 64 }, { x: 19, y: 64 }, { x: 18, y: 37 }], role: 'structure', fill: accent },
+        { pts: [{ x: 34, y: 41 }, { x: 52, y: 32 }], role: 'structure' },
+        { pts: [{ x: 22, y: 64 }, { x: 20, y: 90 }], role: 'structure' },
+        { pts: [{ x: 30, y: 64 }, { x: 32, y: 90 }], role: 'structure' },
+        { pts: rect(50, 14, 42, 34), role: 'structure', fill: '#FFFFFF' },
+        { pts: [{ x: 62, y: 48 }, { x: 54, y: 88 }], role: 'detail' },
+        { pts: [{ x: 80, y: 48 }, { x: 88, y: 88 }], role: 'detail' },
+        { pts: [{ x: 56, y: 38 }, { x: 66, y: 30 }, { x: 74, y: 34 }, { x: 86, y: 21 }], role: 'accent' },
+      ],
+      person_celebrating: () => [
+        { pts: circle(50, 22, 10), role: 'structure', fill: '#FCD5B5' },
+        { pts: arc(50, 23, 5, 0.15, Math.PI - 0.15, 8), role: 'detail' },
+        { pts: [{ x: 40, y: 35 }, { x: 60, y: 35 }, { x: 57, y: 64 }, { x: 43, y: 64 }, { x: 40, y: 35 }], role: 'structure', fill: accent },
+        { pts: [{ x: 40, y: 38 }, { x: 22, y: 18 }], role: 'structure' },
+        { pts: [{ x: 60, y: 38 }, { x: 78, y: 18 }], role: 'structure' },
+        { pts: [{ x: 45, y: 64 }, { x: 38, y: 92 }], role: 'structure' },
+        { pts: [{ x: 55, y: 64 }, { x: 62, y: 92 }], role: 'structure' },
+      ],
+      team_group: () => [
+        { pts: circle(24, 34, 8), role: 'structure', fill: '#FCD5B5' },
+        { pts: [{ x: 14, y: 45 }, { x: 34, y: 45 }, { x: 32, y: 78 }, { x: 16, y: 78 }, { x: 14, y: 45 }], role: 'structure', fill: '#3B82F6' },
+        { pts: circle(76, 34, 8), role: 'structure', fill: '#FCD5B5' },
+        { pts: [{ x: 66, y: 45 }, { x: 86, y: 45 }, { x: 84, y: 78 }, { x: 68, y: 78 }, { x: 66, y: 45 }], role: 'structure', fill: '#10B981' },
+        { pts: circle(50, 26, 9.5), role: 'structure', fill: '#FCD5B5' },
+        { pts: [{ x: 38, y: 38 }, { x: 62, y: 38 }, { x: 60, y: 82 }, { x: 40, y: 82 }, { x: 38, y: 38 }], role: 'structure', fill: accent },
+      ],
+      small_shop: () => [
+        { pts: rect(18, 38, 64, 48), role: 'structure', fill: '#FEF3C7' },
+        { pts: [{ x: 12, y: 38 }, { x: 22, y: 20 }, { x: 78, y: 20 }, { x: 88, y: 38 }, { x: 12, y: 38 }], role: 'structure', fill: accent },
+        { pts: rect(38, 56, 24, 30), role: 'detail', fill: '#FFFFFF' },
+      ],
+      growing_company: () => [
+        { pts: rect(8, 56, 26, 32), role: 'structure', fill: '#FEF3C7' },
+        { pts: [{ x: 6, y: 56 }, { x: 21, y: 42 }, { x: 36, y: 56 }], role: 'structure', fill: '#F59E0B' },
+        { pts: [{ x: 36, y: 44 }, { x: 54, y: 22 }], role: 'accent' },
+        { pts: [{ x: 46, y: 23 }, { x: 54, y: 22 }, { x: 53, y: 30 }], role: 'accent' },
+        { pts: rect(52, 14, 40, 74), role: 'structure', fill: '#DBEAFE' },
+        { pts: rect(58, 22, 10, 10), role: 'detail', fill: '#FFFFFF' },
+        { pts: rect(76, 22, 10, 10), role: 'detail', fill: '#FFFFFF' },
+        { pts: rect(58, 38, 10, 10), role: 'detail', fill: '#FFFFFF' },
+        { pts: rect(76, 38, 10, 10), role: 'detail', fill: '#FFFFFF' },
+        { pts: rect(66, 70, 12, 18), role: 'detail', fill: accent },
+      ],
+      bar_chart: () => [
+        { pts: [{ x: 14, y: 16 }, { x: 14, y: 84 }, { x: 88, y: 84 }], role: 'structure' },
+        { pts: rect(24, 58, 12, 26), role: 'detail', fill: '#93C5FD' },
+        { pts: rect(44, 42, 12, 42), role: 'detail', fill: '#60A5FA' },
+        { pts: rect(64, 24, 12, 60), role: 'accent', fill: accent },
+      ],
+      line_growth_chart: () => [
+        { pts: [{ x: 14, y: 16 }, { x: 14, y: 84 }, { x: 88, y: 84 }], role: 'structure' },
+        { pts: [{ x: 20, y: 74 }, { x: 40, y: 56 }, { x: 58, y: 60 }, { x: 82, y: 22 }], role: 'accent' },
+        { pts: [{ x: 72, y: 24 }, { x: 82, y: 22 }, { x: 80, y: 32 }], role: 'accent' },
+      ],
+      lightbulb_idea: () => [
+        { pts: arc(50, 38, 22, Math.PI * 0.75, Math.PI * 2.25, 20), role: 'structure', fill: '#FEF08A' },
+        { pts: [{ x: 35, y: 54 }, { x: 40, y: 68 }, { x: 60, y: 68 }, { x: 65, y: 54 }], role: 'structure', fill: '#FEF08A' },
+        { pts: rect(41, 68, 18, 14), role: 'detail', fill: '#CBD5E1' },
+      ],
+      seed_to_tree: () => [
+        { pts: [{ x: 8, y: 86 }, { x: 92, y: 86 }], role: 'detail' },
+        { pts: circle(20, 80, 5, 10), role: 'accent', fill: '#B45309' },
+        { pts: [{ x: 42, y: 86 }, { x: 42, y: 66 }, { x: 35, y: 58 }], role: 'structure' },
+        { pts: [{ x: 72, y: 86 }, { x: 72, y: 44 }], role: 'structure' },
+        { pts: circle(72, 32, 18, 16), role: 'structure', fill: '#86EFAC' },
+      ],
+      target_goal: () => [
+        { pts: circle(50, 50, 36, 24), role: 'structure', fill: '#FEE2E2' },
+        { pts: circle(50, 50, 24, 20), role: 'structure', fill: '#FFFFFF' },
+        { pts: circle(50, 50, 11, 16), role: 'accent', fill: accent },
+      ],
+      staircase_steps: () => [
+        { pts: [{ x: 12, y: 84 }, { x: 32, y: 84 }, { x: 32, y: 66 }, { x: 52, y: 66 }, { x: 52, y: 48 }, { x: 72, y: 48 }, { x: 72, y: 28 }, { x: 88, y: 28 }], role: 'structure' },
+        { pts: [{ x: 18, y: 64 }, { x: 80, y: 16 }], role: 'accent' },
+        { pts: [{ x: 70, y: 17 }, { x: 80, y: 16 }, { x: 78, y: 26 }], role: 'accent' },
+      ],
+      person_working: () => [
+        { pts: circle(34, 28, 9), role: 'structure', fill: '#FCD5B5' },
+        { pts: [{ x: 24, y: 40 }, { x: 44, y: 40 }, { x: 42, y: 62 }, { x: 26, y: 62 }, { x: 24, y: 40 }], role: 'structure', fill: accent },
+        { pts: [{ x: 10, y: 62 }, { x: 90, y: 62 }], role: 'structure' },
+        { pts: [{ x: 20, y: 62 }, { x: 20, y: 88 }], role: 'detail' },
+        { pts: [{ x: 80, y: 62 }, { x: 80, y: 88 }], role: 'detail' },
+        { pts: [{ x: 50, y: 62 }, { x: 56, y: 42 }, { x: 82, y: 42 }, { x: 76, y: 62 }], role: 'structure', fill: '#DBEAFE' },
+        { pts: [{ x: 42, y: 48 }, { x: 55, y: 58 }], role: 'detail' },
+      ],
+      customer_crowd: () => [
+        { pts: circle(22, 36, 7), role: 'structure', fill: '#FCD5B5' },
+        { pts: rect(14, 46, 16, 26), role: 'structure', fill: '#93C5FD' },
+        { pts: circle(50, 30, 8), role: 'structure', fill: '#FCD5B5' },
+        { pts: rect(40, 41, 20, 31), role: 'structure', fill: accent },
+        { pts: circle(78, 36, 7), role: 'structure', fill: '#FCD5B5' },
+        { pts: rect(70, 46, 16, 26), role: 'structure', fill: '#A7F3D0' },
+        { pts: [{ x: 8, y: 82 }, { x: 92, y: 82 }], role: 'detail' },
+      ],
+      office_building: () => [
+        { pts: rect(24, 14, 52, 74), role: 'structure', fill: '#DBEAFE' },
+        { pts: rect(32, 24, 10, 10), role: 'detail', fill: '#FFFFFF' },
+        { pts: rect(58, 24, 10, 10), role: 'detail', fill: '#FFFFFF' },
+        { pts: rect(32, 42, 10, 10), role: 'detail', fill: '#FFFFFF' },
+        { pts: rect(58, 42, 10, 10), role: 'detail', fill: '#FFFFFF' },
+        { pts: rect(42, 66, 16, 22), role: 'accent', fill: accent },
+      ],
+      house: () => [
+        { pts: [{ x: 16, y: 46 }, { x: 50, y: 18 }, { x: 84, y: 46 }, { x: 16, y: 46 }], role: 'structure', fill: accent },
+        { pts: rect(24, 46, 52, 40), role: 'structure', fill: '#FEF3C7' },
+        { pts: rect(42, 60, 16, 26), role: 'detail', fill: '#FFFFFF' },
+        { pts: rect(28, 54, 10, 10), role: 'detail', fill: '#DBEAFE' },
+      ],
+      hospital: () => [
+        { pts: rect(20, 22, 60, 66), role: 'structure', fill: '#FFFFFF' },
+        { pts: [{ x: 44, y: 32 }, { x: 56, y: 32 }, { x: 56, y: 40 }, { x: 64, y: 40 }, { x: 64, y: 50 }, { x: 56, y: 50 }, { x: 56, y: 58 }, { x: 44, y: 58 }, { x: 44, y: 50 }, { x: 36, y: 50 }, { x: 36, y: 40 }, { x: 44, y: 40 }, { x: 44, y: 32 }], role: 'accent', fill: '#EF4444' },
+        { pts: rect(40, 68, 20, 20), role: 'detail', fill: '#DBEAFE' },
+      ],
+      school: () => [
+        { pts: [{ x: 14, y: 44 }, { x: 50, y: 24 }, { x: 86, y: 44 }], role: 'structure', fill: accent },
+        { pts: rect(20, 44, 60, 42), role: 'structure', fill: '#FEF3C7' },
+        { pts: circle(50, 35, 5), role: 'detail', fill: '#FFFFFF' },
+        { pts: rect(42, 60, 16, 26), role: 'detail', fill: '#FFFFFF' },
+      ],
+      city_skyline: () => [
+        { pts: rect(12, 42, 20, 46), role: 'structure', fill: '#DBEAFE' },
+        { pts: rect(36, 18, 26, 70), role: 'structure', fill: '#E0E7FF' },
+        { pts: rect(66, 32, 22, 56), role: 'structure', fill: '#FEF3C7' },
+        { pts: [{ x: 6, y: 88 }, { x: 94, y: 88 }], role: 'detail' },
+      ],
+      tree: () => [
+        { pts: rect(45, 56, 10, 32), role: 'structure', fill: '#B45309' },
+        { pts: circle(50, 38, 22), role: 'structure', fill: '#86EFAC' },
+        { pts: circle(36, 44, 14), role: 'detail', fill: '#86EFAC' },
+        { pts: circle(64, 44, 14), role: 'detail', fill: '#86EFAC' },
+      ],
+      road: () => [
+        { pts: [{ x: 16, y: 88 }, { x: 42, y: 20 }], role: 'structure' },
+        { pts: [{ x: 84, y: 88 }, { x: 58, y: 20 }], role: 'structure' },
+        { pts: [{ x: 50, y: 82 }, { x: 50, y: 68 }], role: 'accent' },
+        { pts: [{ x: 50, y: 56 }, { x: 50, y: 44 }], role: 'accent' },
+        { pts: [{ x: 50, y: 34 }, { x: 50, y: 24 }], role: 'accent' },
+      ],
+      sun_clouds: () => [
+        { pts: circle(34, 34, 14), role: 'accent', fill: '#FEF08A' },
+        { pts: circle(54, 46, 14), role: 'structure', fill: '#FFFFFF' },
+        { pts: circle(68, 48, 11), role: 'structure', fill: '#FFFFFF' },
+        { pts: [{ x: 40, y: 58 }, { x: 78, y: 58 }], role: 'structure' },
+      ],
+      laptop: () => [
+        { pts: rect(22, 24, 56, 38), role: 'structure', fill: '#DBEAFE' },
+        { pts: [{ x: 14, y: 64 }, { x: 86, y: 64 }, { x: 92, y: 76 }, { x: 8, y: 76 }, { x: 14, y: 64 }], role: 'structure', fill: '#CBD5E1' },
+        { pts: [{ x: 32, y: 36 }, { x: 48, y: 36 }], role: 'accent' },
+        { pts: [{ x: 32, y: 46 }, { x: 64, y: 46 }], role: 'detail' },
+      ],
+      server_cloud: () => [
+        { pts: circle(38, 36, 14), role: 'structure', fill: '#DBEAFE' },
+        { pts: circle(56, 32, 16), role: 'structure', fill: '#DBEAFE' },
+        { pts: circle(68, 40, 11), role: 'structure', fill: '#DBEAFE' },
+        { pts: rect(24, 58, 52, 12), role: 'detail', fill: '#E2E8F0' },
+        { pts: rect(24, 74, 52, 12), role: 'detail', fill: '#E2E8F0' },
+        { pts: [{ x: 50, y: 48 }, { x: 50, y: 58 }], role: 'accent' },
+      ],
+      smartphone: () => [
+        { pts: rect(32, 14, 36, 72), role: 'structure', fill: '#DBEAFE' },
+        { pts: rect(36, 22, 28, 52), role: 'detail', fill: '#FFFFFF' },
+        { pts: circle(50, 80, 3), role: 'accent' },
+      ],
+      ai_brain: () => [
+        { pts: arc(40, 44, 20, Math.PI * 0.5, Math.PI * 1.65, 16), role: 'structure', fill: '#FCE7F3' },
+        { pts: arc(60, 44, 20, -Math.PI * 0.65, Math.PI * 0.5, 16), role: 'structure', fill: '#DBEAFE' },
+        { pts: [{ x: 50, y: 24 }, { x: 50, y: 66 }], role: 'detail' },
+        { pts: circle(36, 40, 4), role: 'accent', fill: accent },
+        { pts: circle(64, 40, 4), role: 'accent', fill: accent },
+        { pts: [{ x: 40, y: 40 }, { x: 60, y: 40 }], role: 'accent' },
+        { pts: [{ x: 38, y: 52 }, { x: 62, y: 52 }], role: 'accent' },
+      ],
+      microscope: () => [
+        { pts: [{ x: 26, y: 84 }, { x: 74, y: 84 }], role: 'structure' },
+        { pts: [{ x: 60, y: 84 }, { x: 68, y: 54 }, { x: 54, y: 34 }], role: 'structure' },
+        { pts: [{ x: 36, y: 22 }, { x: 52, y: 46 }, { x: 44, y: 52 }, { x: 28, y: 28 }, { x: 36, y: 22 }], role: 'accent', fill: '#DBEAFE' },
+        { pts: [{ x: 30, y: 64 }, { x: 54, y: 64 }], role: 'detail' },
+      ],
+      dna_helix: () => [
+        { pts: [{ x: 32, y: 16 }, { x: 68, y: 38 }, { x: 32, y: 62 }, { x: 68, y: 84 }], role: 'structure' },
+        { pts: [{ x: 68, y: 16 }, { x: 32, y: 38 }, { x: 68, y: 62 }, { x: 32, y: 84 }], role: 'accent' },
+        { pts: [{ x: 38, y: 27 }, { x: 62, y: 27 }], role: 'detail' },
+        { pts: [{ x: 38, y: 50 }, { x: 62, y: 50 }], role: 'detail' },
+        { pts: [{ x: 38, y: 73 }, { x: 62, y: 73 }], role: 'detail' },
+      ],
+      book_open: () => [
+        { pts: [{ x: 14, y: 28 }, { x: 50, y: 34 }, { x: 50, y: 76 }, { x: 14, y: 70 }, { x: 14, y: 28 }], role: 'structure', fill: '#FEF3C7' },
+        { pts: [{ x: 86, y: 28 }, { x: 50, y: 34 }, { x: 50, y: 76 }, { x: 86, y: 70 }, { x: 86, y: 28 }], role: 'structure', fill: '#FFFFFF' },
+        { pts: [{ x: 22, y: 44 }, { x: 42, y: 47 }], role: 'detail' },
+        { pts: [{ x: 58, y: 47 }, { x: 78, y: 44 }], role: 'accent' },
+      ],
+      rocket: () => [
+        { pts: [{ x: 50, y: 12 }, { x: 66, y: 38 }, { x: 62, y: 68 }, { x: 38, y: 68 }, { x: 34, y: 38 }, { x: 50, y: 12 }], role: 'structure', fill: '#DBEAFE' },
+        { pts: circle(50, 42, 7), role: 'detail', fill: '#FFFFFF' },
+        { pts: [{ x: 36, y: 56 }, { x: 24, y: 72 }, { x: 38, y: 68 }], role: 'accent', fill: accent },
+        { pts: [{ x: 64, y: 56 }, { x: 76, y: 72 }, { x: 62, y: 68 }], role: 'accent', fill: accent },
+        { pts: [{ x: 44, y: 72 }, { x: 50, y: 88 }, { x: 56, y: 72 }], role: 'accent', fill: '#F59E0B' },
+      ],
+      car_truck: () => [
+        { pts: rect(14, 46, 52, 26), role: 'structure', fill: '#DBEAFE' },
+        { pts: [{ x: 66, y: 52 }, { x: 84, y: 52 }, { x: 88, y: 72 }, { x: 66, y: 72 }], role: 'structure', fill: accent },
+        { pts: circle(28, 76, 8), role: 'detail', fill: '#334155' },
+        { pts: circle(72, 76, 8), role: 'detail', fill: '#334155' },
+      ],
+      gears_system: () => [
+        { pts: circle(38, 42, 18), role: 'structure', fill: '#E2E8F0' },
+        { pts: circle(38, 42, 7), role: 'detail', fill: '#FFFFFF' },
+        { pts: circle(66, 60, 14), role: 'accent', fill: '#FEF3C7' },
+        { pts: circle(66, 60, 5), role: 'detail', fill: '#FFFFFF' },
+      ],
+      scale_balance: () => [
+        { pts: [{ x: 50, y: 20 }, { x: 50, y: 82 }], role: 'structure' },
+        { pts: [{ x: 34, y: 82 }, { x: 66, y: 82 }], role: 'structure' },
+        { pts: [{ x: 20, y: 32 }, { x: 80, y: 26 }], role: 'accent' },
+        { pts: [{ x: 14, y: 54 }, { x: 28, y: 54 }, { x: 21, y: 32 }, { x: 14, y: 54 }], role: 'detail', fill: '#DBEAFE' },
+        { pts: [{ x: 72, y: 48 }, { x: 86, y: 48 }, { x: 79, y: 26 }, { x: 72, y: 48 }], role: 'detail', fill: '#FEF3C7' },
+      ],
+      bridge: () => [
+        { pts: [{ x: 10, y: 66 }, { x: 90, y: 66 }], role: 'structure' },
+        { pts: arc(50, 66, 32, Math.PI, 0, 18), role: 'accent' },
+        { pts: [{ x: 26, y: 66 }, { x: 26, y: 84 }], role: 'detail' },
+        { pts: [{ x: 74, y: 66 }, { x: 74, y: 84 }], role: 'detail' },
+      ],
+      coins_money: () => [
+        { pts: circle(38, 56, 18), role: 'structure', fill: '#FEF08A' },
+        { pts: circle(60, 44, 18), role: 'accent', fill: '#FDE047' },
+        { pts: [{ x: 60, y: 34 }, { x: 60, y: 54 }], role: 'detail' },
+      ],
+      shield_security: () => [
+        { pts: [{ x: 24, y: 22 }, { x: 50, y: 14 }, { x: 76, y: 22 }, { x: 72, y: 60 }, { x: 50, y: 84 }, { x: 28, y: 60 }, { x: 24, y: 22 }], role: 'structure', fill: '#D1FAE5' },
+        { pts: [{ x: 38, y: 48 }, { x: 47, y: 58 }, { x: 64, y: 38 }], role: 'accent' },
+      ],
+      heart_health: () => [
+        { pts: [{ x: 50, y: 80 }, { x: 20, y: 50 }, { x: 24, y: 28 }, { x: 42, y: 24 }, { x: 50, y: 36 }, { x: 58, y: 24 }, { x: 76, y: 28 }, { x: 80, y: 50 }, { x: 50, y: 80 }], role: 'structure', fill: '#FECACA' },
+        { pts: [{ x: 28, y: 50 }, { x: 40, y: 50 }, { x: 46, y: 38 }, { x: 54, y: 60 }, { x: 60, y: 50 }, { x: 72, y: 50 }], role: 'accent' },
+      ],
+      globe_world: () => [
+        { pts: circle(50, 50, 32), role: 'structure', fill: '#DBEAFE' },
+        { pts: [{ x: 18, y: 50 }, { x: 82, y: 50 }], role: 'detail' },
+        { pts: [{ x: 50, y: 18 }, { x: 50, y: 82 }], role: 'detail' },
+        { pts: arc(50, 50, 32, -0.6, 0.6, 10), role: 'accent' },
+      ],
+      pie_chart: () => [
+        { pts: circle(50, 50, 32), role: 'structure', fill: '#DBEAFE' },
+        { pts: [{ x: 50, y: 50 }, { x: 50, y: 18 }], role: 'detail' },
+        { pts: [{ x: 50, y: 50 }, { x: 80, y: 58 }], role: 'accent' },
+      ],
+      cycle_loop: () => [
+        { pts: arc(50, 50, 28, 0.3, Math.PI * 1.1, 14), role: 'structure' },
+        { pts: arc(50, 50, 28, Math.PI + 0.3, Math.PI * 2.1, 14), role: 'accent' },
+        { pts: [{ x: 22, y: 40 }, { x: 24, y: 52 }, { x: 34, y: 48 }], role: 'structure' },
+        { pts: [{ x: 78, y: 60 }, { x: 76, y: 48 }, { x: 66, y: 52 }], role: 'accent' },
+      ],
+      planner_notebook: () => [
+        { pts: rect(22, 16, 56, 70), role: 'structure', fill: '#FEF3C7' },
+        { pts: [{ x: 22, y: 30 }, { x: 78, y: 30 }], role: 'accent' },
+        { pts: [{ x: 32, y: 42 }, { x: 68, y: 42 }], role: 'detail' },
+        { pts: [{ x: 32, y: 54 }, { x: 68, y: 54 }], role: 'detail' },
+        { pts: [{ x: 32, y: 66 }, { x: 58, y: 66 }], role: 'detail' },
+        { pts: [{ x: 20, y: 24 }, { x: 26, y: 24 }], role: 'accent' },
+        { pts: [{ x: 20, y: 40 }, { x: 26, y: 40 }], role: 'accent' },
+        { pts: [{ x: 20, y: 56 }, { x: 26, y: 56 }], role: 'accent' },
+        { pts: [{ x: 20, y: 72 }, { x: 26, y: 72 }], role: 'accent' },
+      ],
+      clock_time: () => [
+        { pts: circle(50, 50, 32), role: 'structure', fill: '#DBEAFE' },
+        { pts: [{ x: 50, y: 50 }, { x: 50, y: 28 }], role: 'accent' },
+        { pts: [{ x: 50, y: 50 }, { x: 68, y: 56 }], role: 'structure' },
+        { pts: circle(50, 50, 3), role: 'accent', fill: accent },
+      ],
+      broken_plan: () => [
+        { pts: rect(22, 18, 56, 66), role: 'structure', fill: '#FEE2E2' },
+        { pts: [{ x: 30, y: 34 }, { x: 70, y: 34 }], role: 'detail' },
+        { pts: [{ x: 30, y: 48 }, { x: 70, y: 48 }], role: 'detail' },
+        { pts: [{ x: 28, y: 28 }, { x: 72, y: 74 }], role: 'accent' },
+        { pts: [{ x: 72, y: 28 }, { x: 28, y: 74 }], role: 'accent' },
+      ],
+    };
+    return (P[name] || P.lightbulb_idea)();
+  },
+
+  drawProcedural(ctx, name, box, progress, ink, accent, seed = 1, fallbackIconName = null, useDoodlePack = false) {
+    // Only use OpenMoji Doodle Pack when explicitly requested, and NEVER fall through on completion
+    if (useDoodlePack && fallbackIconName && typeof WB !== 'undefined' && WB.byName) {
+      const ic = WB.byName.get(fallbackIconName);
+      if (ic && ic.kind === 'd' && typeof drawIconStrokes === 'function') {
+        const s = Math.min(box.w, box.h);
+        const sqBox = { x: box.x + (box.w - s) / 2, y: box.y + (box.h - s) / 2, s };
+        return drawIconStrokes(ctx, ic, sqBox, progress, Math.max(0, (progress - 0.5) * 2), ink, accent);
+      }
+    }
+
+    const paths = this.getPaths(name, accent);
+    const total = paths.length || 1;
+    let tip = null;
+
+    if (progress > 0.50) {
+      const washAlpha = Math.min(0.32, ((progress - 0.50) / 0.50) * 0.32);
+      ctx.save();
+      ctx.globalAlpha = washAlpha;
+      paths.forEach((p) => {
+        if (!p.fill || p.pts.length < 3) return;
+        ctx.fillStyle = p.fill;
+        ctx.beginPath();
+        p.pts.forEach((pt, idx) => {
+          const px = box.x + (pt.x / 100) * box.w;
+          const py = box.y + (pt.y / 100) * box.h;
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    const ordered = [
+      ...paths.filter(p => p.role === 'structure'),
+      ...paths.filter(p => p.role === 'detail'),
+      ...paths.filter(p => p.role === 'accent'),
+    ];
+    ordered.forEach((p, idx) => {
+      const s0 = (idx / total) * 0.88;
+      const s1 = ((idx + 1.2) / total) * 0.92;
+      const localP = Math.max(0, Math.min(1, (progress - s0) / Math.max(0.06, s1 - s0)));
+      if (localP <= 0) return;
+      const scaledPts = p.pts.map((pt, k) => {
+        const wob = Math.sin(seed * 0.7 + idx * 3.1 + k * 1.9) * 1.0;
+        return {
+          x: box.x + (pt.x / 100) * box.w + wob,
+          y: box.y + (pt.y / 100) * box.h - wob * 0.5
+        };
+      });
+      ctx.save();
+      ctx.strokeStyle = p.role === 'accent' ? accent : ink;
+      ctx.lineWidth = p.role === 'structure' ? 3.5 : (p.role === 'accent' ? 3.1 : 2.3);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const tTip = WB3_strokePolyWithAngle(ctx, scaledPts, localP);
+      if (localP > 0 && localP < 1 && tTip) tip = tTip;
+      else if (localP >= 1 && !tip && tTip) tip = tTip;
+      ctx.restore();
+    });
+    return tip;
+  }
+};
+
+// ---------- 2. Full AI Scene & Custom SVG Director (Gemini-Powered) ----------
+function WB3_limitWords(str, maxWords = 4) {
+  const clean = String(str || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  if (typeof state !== 'undefined' && state.wbConciseText === false) return clean;
+  const words = clean.split(' ').filter(Boolean);
+  if (words.length <= maxWords) return clean;
+  return words.slice(0, maxWords).join(' ').replace(/[،,.;:!?؛]+$/, '');
+}
+
+const AIDirectorV3 = {
+  async generateFullStoryboard(rawText, apiKey, model = 'gemini-2.5-flash', onProgress) {
+    if (!apiKey) throw new Error('يرجى إدخال مفتاح Gemini API أولاً لتشغيل المخرج الذكي الكامل.');
+    const cleanText = String(rawText || '').trim();
+    if (!cleanText) throw new Error('أدخل نصاً أو استورد ملف PDF أولاً.');
+
+    const brief = [
+      document.getElementById('wb-art-audience')?.value,
+      document.getElementById('wb-art-style')?.value,
+      document.getElementById('wb-art-density')?.value
+    ].filter(Boolean).join('; ');
+
+    if (onProgress) onProgress('الذكاء الاصطناعي يحلل النص ويقسمه إلى مشاهد متماسكة...');
+    const visualNotes = [];
+    const strippedText = cleanText
+      .replace(/\[\s*\d{1,2}:\d{2}\s*[–—-]\s*\d{1,2}:\d{2}\s*\]/g, ' ')
+      .replace(/\[\s*Visual\s*Note\s*:([^\]]+)\]/gi, (_, note) => { visualNotes.push(note.trim()); return ' '; })
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    // Build compact sample of loaded SVG repo vocabulary so Gemini maps Arabic/English metaphors directly to available scenes
+    let repoVocabHint = '';
+    if (GitHubSceneRepo.items.length > 0) {
+      const seenVocab = new Set();
+      const sample = [];
+      for (let i = 0; i < GitHubSceneRepo.items.length && sample.length < 75; i++) {
+        const kw = String(GitHubSceneRepo.items[i].t || '').trim();
+        if (kw && !seenVocab.has(kw)) {
+          seenVocab.add(kw);
+          sample.push(kw);
+        }
+      }
+      if (sample.length) {
+        repoVocabHint = `\nAvailable SVG Scene Library (${GitHubSceneRepo.repo || 'loaded'} - ${GitHubSceneRepo.items.length} SVGs). Sample scene names: ${sample.join(', ')}.`;
+      }
+    }
+
+    // Step 1: Split long scripts into chunks (~3000 chars each) so Gemini NEVER truncates or drops scenes
+    const fullSource = strippedText || cleanText;
+    const rawSents = fullSource.match(/[^.!?؟]+[.!?؟]*\s*/g) || [fullSource];
+    const textChunks = [];
+    let curChunk = '';
+    for (const part of rawSents) {
+      const piece = part.trim();
+      if (!piece) continue;
+      if (curChunk && (curChunk.length + piece.length + 1) > 3000) {
+        textChunks.push(curChunk.trim());
+        curChunk = piece;
+      } else {
+        curChunk += (curChunk ? ' ' : '') + piece;
+      }
+    }
+    if (curChunk.trim()) textChunks.push(curChunk.trim());
+
+    const segSchema = {
+      type: 'OBJECT',
+      properties: {
+        genre: { type: 'STRING' },
+        scenes: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              narrationText: { type: 'STRING' },
+              sceneType: { type: 'STRING' },
+              mainIdea: { type: 'STRING' },
+              viewerMessage: { type: 'STRING' },
+              visualComposition: { type: 'STRING' },
+              searchQueries: { type: 'ARRAY', items: { type: 'STRING' } },
+              labels: { type: 'ARRAY', items: { type: 'STRING' } }
+            },
+            required: ['narrationText', 'sceneType', 'mainIdea', 'viewerMessage', 'visualComposition', 'searchQueries', 'labels']
+          }
+        }
+      },
+      required: ['genre', 'scenes']
+    };
+
+    const allSegScenes = [];
+    let detectedGenre = 'educational';
+    for (let cIdx = 0; cIdx < textChunks.length; cIdx++) {
+      if (onProgress) {
+        onProgress(textChunks.length > 1
+          ? `الذكاء الاصطناعي يحلل الجزء ${cIdx + 1} من ${textChunks.length} (للحفاظ على كل المشاهد دون اختصار)...`
+          : 'الذكاء الاصطناعي يحلل النص ويقسمه إلى مشاهد متماسكة...');
+      }
+      const prevSceneType = allSegScenes.length ? allSegScenes[allSegScenes.length - 1].sceneType : '';
+      const segPrompt = `You are an elite YouTube Whiteboard Animation Director (like RSA Animate / VideoScribe / Kurzgesagt Sketch).
+Break EVERY sentence in the script part below into coherent, self-contained visual scenes (each 1-3 sentences, 5-12 seconds of narration).
+CRITICAL: Do NOT summarize, skip, or shorten the script! Every single idea and sentence in this part MUST appear in narrationText across your scenes.
+Art Direction Brief: ${brief || 'Clear, engaging educational storytelling'}.${repoVocabHint}${prevSceneType ? `\nPrevious sceneType was "${prevSceneType}" — choose a different one for the first scene.` : ''}
+
+${visualNotes.length && cIdx === 0 ? `Director Visual Notes (use for searchQueries ONLY, do NOT put in narrationText): ${visualNotes.join(' | ')}
+` : ''}SCRIPT PART (${cIdx + 1}/${textChunks.length}):
+${textChunks[cIdx]}
+
+Return JSON ONLY matching the schema.
+Rules:
+- Never use the same sceneType twice in a row.
+- sceneType must be one of: ${WB3_SCENE_TYPES.join(', ')}.
+- Choose visual subjects that genuinely EXPLAIN the idea (people acting, buildings expanding, flowcharts, comparisons, charts, metaphors), NEVER generic lightbulbs/puzzle pieces or cryptocurrency/bitcoin symbols for productivity/workspace topics.
+- Keep narrationText exact from the cleaned script above (never include timestamps like [09:00 - 10:45] or [Visual Note: ...] in narrationText) so voiceover stays synced.
+- Keep mainIdea ultra-concise (2 to 4 words MAX) and each label 1 to 3 words MAX so the whiteboard stays visual and uncluttered (full narration stays in narrationText).
+- In searchQueries, provide 2 to 4 concrete English scene search phrases matching real-world objects/actions (e.g. "messy desk laptop", "browser tabs window", "mute notifications phone", "archive folder files", "email inbox").`;
+
+      const chunkRes = await this.callGemini(apiKey, model, segPrompt, segSchema, 0.25, 16384);
+      if (chunkRes?.genre && cIdx === 0) detectedGenre = chunkRes.genre;
+      if (Array.isArray(chunkRes?.scenes) && chunkRes.scenes.length) {
+        allSegScenes.push(...chunkRes.scenes);
+      }
+    }
+
+    const segData = { genre: detectedGenre, scenes: allSegScenes };
+    if (!segData.scenes.length) {
+      throw new Error('لم يتمكن الذكاء الاصطناعي من تقسيم النص إلى مشاهد.');
+    }
+
+    // Step 2: If GitHubSceneRepo catalog is loaded, match & fetch distinct real scene SVGs;
+    // for weak/unmatched scenes (score < 4.5), fall back to Gemini Custom SVG so nothing looks off-topic!
+    const prefilledScenes = new Array(segData.scenes.length).fill(null);
+    const scenesNeedingCustomSvg = [];
+    if (GitHubSceneRepo.items.length > 0) {
+      const usedPaths = new Set();
+      for (let i = 0; i < segData.scenes.length; i++) {
+        const s = segData.scenes[i];
+        if (onProgress) onProgress(`مطابقة رسمة المشهد ${i + 1} من ${segData.scenes.length} من مكتبة SVG...`);
+        const q = [...(s.searchQueries || []), s.visualComposition || '', s.mainIdea || ''].join(' ');
+        const scoredMatches = GitHubSceneRepo.searchWithScores(q, 10);
+        const matches = scoredMatches.map(m => m.item);
+        const chosenObj = scoredMatches.find(m => !usedPaths.has(m.item.p)) || scoredMatches[0];
+        if (chosenObj && chosenObj.score >= 4.5) {
+          usedPaths.add(chosenObj.item.p);
+          const svgMarkup = (await GitHubSceneRepo.fetchSvg(chosenObj.item.p)) || '';
+          if (svgMarkup) {
+            prefilledScenes[i] = {
+              ...s,
+              mainIdea: WB3_limitWords(s.mainIdea, 4),
+              svgMarkup,
+              repoSvgPath: chosenObj.item.p,
+              repoMatches: matches,
+              timedLabels: (s.labels || []).slice(0, 2).map((txt, k) => ({
+                text: WB3_limitWords(txt, 3), x: 780, y: 240 + k * 150, start: 0.45 + k * 0.2, end: 0.72 + k * 0.2
+              })),
+              cameraBeats: []
+            };
+            continue;
+          }
+        }
+        scenesNeedingCustomSvg.push({ origIdx: i, scene: s, repoMatches: matches });
+      }
+      if (!scenesNeedingCustomSvg.length) {
+        return { genre: segData.genre || 'educational', scenes: prefilledScenes };
+      }
+      if (onProgress) {
+        onProgress(`توليد رسم SVG مخصص عبر Gemini لـ ${scenesNeedingCustomSvg.length} مشاهد بدون تطابق قوي في المكتبة...`);
+      }
+    } else {
+      segData.scenes.forEach((s, i) => scenesNeedingCustomSvg.push({ origIdx: i, scene: s, repoMatches: [] }));
+    }
+
+    // Generate Custom Hand-Drawn SVG Artwork + Choreographed Timing only for scenes without a strong repo match
+    const batchSize = 2;
+    for (let i = 0; i < scenesNeedingCustomSvg.length; i += batchSize) {
+      const batchWrap = scenesNeedingCustomSvg.slice(i, i + batchSize);
+      const batch = batchWrap.map(w => w.scene);
+      if (onProgress) {
+        onProgress(`الذكاء الاصطناعي يرسم المشاهد المخصصة ${i + 1}–${Math.min(i + batchSize, scenesNeedingCustomSvg.length)} من ${scenesNeedingCustomSvg.length}...`);
+      }
+
+      const svgPrompt = `You are a master Whiteboard SVG Illustrator & Motion Choreographer.
+For each scene below, generate:
+1. "svgMarkup": A complete, clean, hand-drawn whiteboard-style <svg viewBox="0 0 800 480" xmlns="http://www.w3.org/2000/svg"> containing 12 to 26 ordered <path>, <circle>, <rect>, or <line> elements.
+   - Draw rich, recognizable scenes matching "visualComposition" (e.g. expressive characters, buildings, arrows, charts, metaphors, flow diagrams).
+   - Use stroke="#2C221E" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" and selective accent stroke="#C26D2D" or "#2563EB" or "#059669".
+   - Use soft pastel fills (fill="#FEF3C7", "#DBEAFE", "#D1FAE5", "#FEE2E2") or fill="none" — NEVER dark heavy black fills.
+   - Order elements logically: main outline first -> inner details -> connecting arrows -> accent highlights.
+   - Leave clean open space on the right or top/bottom where labels will sit without overlapping lines!
+2. "timedLabels": 1 to 3 ultra-short labels (1-4 words max) positioned in normalized 0..1000 canvas coordinates (x, y) where they DO NOT overlap the SVG artwork, with start/end (0..1) timed to when spoken.
+3. "cameraBeats": 2 to 3 camera focus keyframes { tStart, tEnd, cx, cy, zoom } (cx in 250..950, cy in 180..540, zoom 1.04..1.16) that follow the drawing smoothly.
+
+SCENES:
+${JSON.stringify(batch.map((s, idx) => ({ index: i + idx, ...s })))}
+
+Return JSON ONLY.`;
+
+      const svgSchema = {
+        type: 'OBJECT',
+        properties: {
+          artworks: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                index: { type: 'INTEGER' },
+                svgMarkup: { type: 'STRING' },
+                timedLabels: {
+                  type: 'ARRAY',
+                  items: {
+                    type: 'OBJECT',
+                    properties: {
+                      text: { type: 'STRING' },
+                      x: { type: 'NUMBER' },
+                      y: { type: 'NUMBER' },
+                      start: { type: 'NUMBER' },
+                      end: { type: 'NUMBER' },
+                      style: { type: 'STRING' },
+                      color: { type: 'STRING' }
+                    },
+                    required: ['text', 'x', 'y', 'start', 'end']
+                  }
+                },
+                cameraBeats: {
+                  type: 'ARRAY',
+                  items: {
+                    type: 'OBJECT',
+                    properties: {
+                      tStart: { type: 'NUMBER' },
+                      tEnd: { type: 'NUMBER' },
+                      cx: { type: 'NUMBER' },
+                      cy: { type: 'NUMBER' },
+                      zoom: { type: 'NUMBER' }
+                    },
+                    required: ['tStart', 'tEnd', 'cx', 'cy', 'zoom']
+                  }
+                }
+              },
+              required: ['index', 'svgMarkup', 'timedLabels', 'cameraBeats']
+            }
+          }
+        },
+        required: ['artworks']
+      };
+
+      const svgData = await this.callGemini(apiKey, model, svgPrompt, svgSchema, 0.35, 16384);
+      const artworks = Array.isArray(svgData?.artworks) ? svgData.artworks : [];
+      const byIdx = new Map(artworks.map(a => [Number(a.index), a]));
+
+      batchWrap.forEach((wrap, k) => {
+        const globalIdx = i + k;
+        const s = wrap.scene;
+        const art = byIdx.get(globalIdx) || artworks[k] || {};
+        prefilledScenes[wrap.origIdx] = {
+          ...s,
+          mainIdea: WB3_limitWords(s.mainIdea, 4),
+          svgMarkup: art.svgMarkup || '',
+          repoMatches: wrap.repoMatches || [],
+          timedLabels: Array.isArray(art.timedLabels) ? art.timedLabels : [],
+          cameraBeats: Array.isArray(art.cameraBeats) ? art.cameraBeats : []
+        };
+      });
+    }
+
+    return { genre: segData.genre || 'educational', scenes: prefilledScenes };
+  },
+
+  parseGeminiJson(raw) {
+    if (!raw) throw new Error('لم يُرجع Gemini استجابة صالحة.');
+    let txt = String(raw).trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+
+    // Direct parse
+    try { return JSON.parse(txt); } catch (_) {}
+
+    // Extract outermost JSON object
+    const firstBrace = txt.indexOf('{');
+    const lastBrace = txt.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      txt = txt.slice(firstBrace, lastBrace + 1);
+      try { return JSON.parse(txt); } catch (_) {}
+    } else if (firstBrace !== -1) {
+      txt = txt.slice(firstBrace);
+    }
+
+    // Repair common LLM JSON syntax issues: trailing commas & unquoted property names
+    const sanitizeJson = (s) => s
+      .replace(/,\s*([}\]])/g, '$1')
+      .replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g, '$1"$2":');
+
+    const cleaned = sanitizeJson(txt);
+    try { return JSON.parse(cleaned); } catch (_) {}
+
+    // If truncated mid-output, walk characters to close open string/brackets or trim to last complete object in array
+    const repairTruncated = (s) => {
+      let inStr = false, esc = false;
+      const stack = [];
+      let lastCompleteObjEnd = -1;
+      for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if (esc) { esc = false; continue; }
+        if (ch === '\\' && inStr) { esc = true; continue; }
+        if (ch === '"') { inStr = !inStr; continue; }
+        if (inStr) continue;
+        if (ch === '{' || ch === '[') stack.push(ch);
+        else if (ch === '}' || ch === ']') {
+          stack.pop();
+          if (ch === '}' && stack.length === 2 && stack[0] === '{' && stack[1] === '[') {
+            lastCompleteObjEnd = i;
+          }
+        }
+      }
+      if (lastCompleteObjEnd > 0) {
+        const prefix = sanitizeJson(s.slice(0, lastCompleteObjEnd + 1));
+        try { return JSON.parse(prefix + ']}'); } catch (_) {}
+      }
+      let out = s.replace(/,\s*$/, '');
+      if (inStr) out += '"';
+      out = out.replace(/,\s*$/, '');
+      while (stack.length) {
+        const top = stack.pop();
+        out += (top === '{' ? '}' : ']');
+      }
+      return JSON.parse(sanitizeJson(out));
+    };
+
+    try { return repairTruncated(cleaned); } catch (finalErr) {
+      throw new Error(`تعذر قراءة رد Gemini كـ JSON صالح (${finalErr.message}). جرّب تقليل طول النص أو إعادة المحاولة.`);
+    }
+  },
+
+  async callGemini(apiKey, model, prompt, schema, temperature = 0.25, maxOutputTokens = 16384) {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature,
+          maxOutputTokens,
+          responseMimeType: 'application/json',
+          responseSchema: schema
+        }
+      })
+    });
+    if (!res.ok) {
+      let msg = `Gemini API error (${res.status})`;
+      try { const d = await res.json(); msg = d.error?.message || msg; } catch (e) {}
+      throw new Error(msg);
+    }
+    const payload = await res.json();
+    const parts = payload?.candidates?.[0]?.content?.parts || [];
+    const raw = parts.filter(p => !p.thought).map(p => p.text || '').join('\n').trim();
+    return this.parseGeminiJson(raw);
+  }
+};
+
+// ---------- 3. ArtDirectorV3 (Offline Multi-Element Fallback + Plan Wrapper) ----------
+const ArtDirectorV3 = {
+  detectSceneType(text, idx, prevType) {
+    const t = String(text || '').toLowerCase();
+    let candidate = 'illustrated_concept';
+    if (/\b(vs|versus|unlike|contrast|compared to|on the other hand)\b|مقارنة|مقابل|بينما/.test(t)) candidate = 'comparison_before_after';
+    else if (/\b(\d{4}|century|era|timeline|history|decade|ancient|modern)\b|تاريخ|عام|سنة/.test(t)) candidate = 'timeline_sequence';
+    else if (/\b(\d+%|\$\d+|percent|billion|million|growth|increase|data|statistics|rate)\b|نسبة|زيادة|بيانات/.test(t)) candidate = 'chart_data';
+    else if (/\b(step|first|second|third|next|finally|how to|process|stage)\b|خطوة|أولاً|ثانياً|مرحلة/.test(t)) candidate = 'step_by_step';
+    else if (/\b(flow|pipeline|input|output|trigger|cause|effect|leads to|results in)\b|تدفق|يؤدي إلى/.test(t)) candidate = 'flowchart';
+    else if (/\b(branch|aspect|category|types|pillars|components|includes)\b|أنواع|محاور|مكونات/.test(t)) candidate = 'mindmap';
+    else if (/\b(cycle|feedback|ecosystem|interact|connect|network|relationship)\b|علاقة|دورة|تفاعل/.test(t)) candidate = 'multi_relationship';
+    else if (/\b(like a|metaphor|seed|bridge|compass|muscle|engine|foundation)\b|مثل|كأنها|استعارة/.test(t)) candidate = 'visual_metaphor';
+    else if (/\b(people|team|customer|person|user|student|doctor|leader|she|he|they)\b|شخص|فريق|عميل|ناس/.test(t)) candidate = 'people_activity';
+    else if (/\b(company|shop|office|building|city|hospital|school|house|forest|road)\b|شركة|مبنى|مدينة|بيئة/.test(t)) candidate = 'environment_objects';
+    else if (/\b(summary|conclusion|takeaway|overall|therefore|key lesson)\b|خلاصة|نتيجة|أخيراً/.test(t)) candidate = 'visual_summary';
+
+    if (candidate === prevType) {
+      const alts = WB3_SCENE_TYPES.filter(x => x !== prevType);
+      candidate = alts[(idx * 3 + t.length) % alts.length];
+    }
+    return candidate;
+  },
+
+  extractKeywords(text, max = 4) {
+    const clean = String(text || '').replace(/[^\p{L}\p{N}\s%-]/gu, ' ').trim();
+    const words = clean.split(/\s+/).filter(w => w.length > 2);
+    const stop = new Set(['the','and','that','this','with','from','into','your','have','were','they','been','their','about','which','when','where','what','will','more','than','also','very','some','such','only','over','after','before']);
+    const picked = [];
+    for (const w of words) {
+      const lw = w.toLowerCase();
+      if (!stop.has(lw) && !picked.some(p => p.toLowerCase() === lw)) {
+        picked.push(w);
+        if (picked.length >= max) break;
+      }
+    }
+    return picked;
+  },
+
+  shortPhrase(text, maxWords = 4) {
+    const clean = String(text || '').replace(/[\[\]"'“”()]/g, ' ').trim();
+    const words = clean.split(/\s+/).filter(Boolean);
+    const leadStop = new Set(['it','is','a','an','the','they','are','that','this','when','then','and','or','but','by','to','for','of','in','on','with','as','before','after','otherwise','because']);
+    let start = 0;
+    while (start < words.length - 2 && leadStop.has(words[start].toLowerCase())) start++;
+    const slice = words.slice(start, start + maxWords);
+    return slice.join(' ');
+  },
+
+  splitClauses(text) {
+    const raw = String(text || '')
+      .split(/[,;.!?،؛—–]+|\b(?:however|therefore|while|whereas|because|then|finally|versus|vs)\b|بينما|ثم|ولكن|لأن/i)
+      .map(s => s.trim())
+      .filter(s => s.length > 4);
+    if (raw.length >= 2) return raw;
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (words.length > 8) {
+      const mid = Math.ceil(words.length / 2);
+      return [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
+    }
+    return raw.length ? raw : [String(text || '').trim()];
+  },
+
+  buildScenePlan(scene, idx, total, prevType, W = 1280, H = 720) {
+    const unifiedStyleMode = (typeof state !== 'undefined' && state.wbUnifiedVisualStyle) ? state.wbUnifiedVisualStyle : 'auto';
+    // If scene has AI-generated or Repo SVG artwork (and not forced to vector_only), build an AI-first plan!
+    if (unifiedStyleMode !== 'vector_only' && scene.aiSvgMarkup && WB3_parseCustomSvg(scene.aiSvgMarkup)) {
+      const elements = [];
+      const labelsList = (scene.aiTimedLabels || []).slice(0, 2);
+      const layoutVariants = ['art_left', 'art_right', 'art_center_bottom', 'art_left'];
+      const layoutVariant = layoutVariants[(idx || 0) % layoutVariants.length];
+
+      const hasLabels = labelsList.length > 0;
+      const sideGutter = 90;
+      const lblBoxW = Math.min(340, W * 0.27);
+      let svgW = hasLabels ? Math.min(W * 0.49, 620) : Math.min(W * 0.68, 820);
+      let svgH = Math.min(H * 0.62, 430);
+      let svgX = hasLabels ? 64 : (W - svgW) / 2;
+      let svgY = Math.max(128, (H - svgH) / 2 + 24);
+      if (hasLabels && layoutVariant === 'art_right') {
+        svgX = W - svgW - 64;
+      } else if (layoutVariant === 'art_center_bottom') {
+        svgW = Math.min(W * 0.60, 720);
+        svgH = hasLabels ? Math.min(H * 0.52, 368) : Math.min(H * 0.64, 448);
+        svgX = (W - svgW) / 2;
+        svgY = 128;
+      }
+
+      elements.push({
+        id: 'ai_svg',
+        kind: 'ai_svg',
+        svgMarkup: scene.aiSvgMarkup,
+        x: svgX,
+        y: svgY,
+        w: svgW,
+        h: svgH,
+        start: 0.0,
+        end: 0.86
+      });
+
+      labelsList.forEach((lb, k) => {
+        let lx, ly;
+        if (layoutVariant === 'art_right') {
+          lx = Math.max(lblBoxW / 2 + 40, (svgX - sideGutter) / 2);
+          ly = 278 + k * 138;
+        } else if (layoutVariant === 'art_center_bottom') {
+          lx = labelsList.length === 1 ? W / 2 : (k === 0 ? W * 0.28 : W * 0.72);
+          ly = Math.max(svgY + svgH + 74, H - 82);
+        } else {
+          const rightSpaceStart = svgX + svgW + sideGutter;
+          lx = Math.min(W - lblBoxW / 2 - 40, (rightSpaceStart + W) / 2);
+          ly = 278 + k * 138;
+        }
+        elements.push({
+          id: `ai_lbl_${k}`,
+          kind: lb.style === 'stat' ? 'badge' : 'label',
+          label: WB3_limitWords(String(lb.text || ''), 3).slice(0, 32),
+          x: lx - lblBoxW / 2,
+          y: ly - 32,
+          w: lblBoxW,
+          h: 64,
+          start: Math.max(0.22, Math.min(0.85, 0.56 + k * 0.16)),
+          end: Math.max(0.45, Math.min(0.95, 0.76 + k * 0.16)),
+          color: /^#[0-9a-f]{6}$/i.test(lb.color || '') ? lb.color : (scene.accent || '#C26D2D')
+        });
+      });
+
+      const cameraBeats = (scene.aiCameraBeats || []).map(b => ({
+        tStart: Number(b.tStart) || 0,
+        tEnd: Number(b.tEnd) || 1,
+        cx: ((Number(b.cx) || 500) / 1000) * W,
+        cy: ((Number(b.cy) || 500) / 1000) * H,
+        zoom: Math.max(1.0, Math.min(1.18, Number(b.zoom) || 1.08))
+      }));
+
+      const plan = {
+        isAiGenerated: true,
+        sceneType: scene.v3TypeOverride || scene.aiSceneType || 'illustrated_concept',
+        mainIdea: WB3_limitWords(scene.aiMainIdea || scene.bullets?.[0] || 'AI Scene', 4),
+        viewerMessage: scene.narrationBeat || '',
+        elements,
+        cameraBeats
+      };
+      LayoutEngineV3.resolveCollisions(plan, W, H, true);
+      plan.quality = LayoutEngineV3.validateScenePlan(plan, W, H);
+      return plan;
+    }
+
+    // Offline / Fallback semantic composition
+    const text = scene.text || '';
+    const sceneType = scene.v3TypeOverride || this.detectSceneType(text, idx, prevType);
+    const accent = scene.accent || '#C26D2D';
+    const clauses = this.splitClauses(text);
+    const mainIllus = IllustrationEngineV3.pickIllustrationForText(text, 'lightbulb_idea');
+    const kws = this.extractKeywords(text, 4);
+    const mainIdea = WB3_limitWords(scene.bullets?.[0] || this.shortPhrase(clauses[0] || text, 4) || 'Key Concept', 4);
+    const viewerMessage = WB3_limitWords(scene.narrationBeat || this.shortPhrase(text, 4), 4);
+
+    const elements = [];
+    const safeTop = 104, safeBot = H - 90, usableH = safeBot - safeTop;
+    const cx = W / 2, cy = safeTop + usableH / 2;
+
+    const isGrowthStory = /\b(grow|growth|expand|startup|company|customers?|employees?|revenue)\b|نمو|شركة|موظف|عملاء/i.test(text);
+
+    if (isGrowthStory && (sceneType === 'environment_objects' || sceneType === 'people_activity' || sceneType === 'illustrated_concept')) {
+      elements.push(
+        { id: 'e1', kind: 'illustration', shape: 'small_shop', x: W * 0.08, y: cy - 110, w: 200, h: 200, start: 0.02, end: 0.25, label: 'Start Small' },
+        { id: 'a1', kind: 'arrow', x: W * 0.25, y: cy - 10, x2: W * 0.34, y2: cy - 10, start: 0.23, end: 0.31, color: accent },
+        { id: 'e2', kind: 'illustration', shape: 'team_group', x: W * 0.35, y: cy - 110, w: 190, h: 190, start: 0.30, end: 0.52, label: 'Team & Customers' },
+        { id: 'a2', kind: 'arrow', x: W * 0.52, y: cy - 10, x2: W * 0.62, y2: cy - 40, start: 0.50, end: 0.59, color: accent },
+        { id: 'e3', kind: 'illustration', shape: 'growing_company', x: W * 0.64, y: cy - 140, w: 260, h: 250, start: 0.58, end: 0.88, label: kws[0] ? `${kws[0]} Growth` : 'Scale Up' },
+        { id: 'b1', kind: 'badge', label: scene.numVal ? `+${scene.numVal}%` : 'Scale ↑', x: W * 0.77, y: cy - 165, w: 130, h: 42, start: 0.84, end: 0.98, color: accent }
+      );
+    } else if (sceneType === 'flowchart') {
+      const steps = clauses.slice(0, 3).map((c, k) => this.shortPhrase(c, 3) || `Step ${k + 1}`);
+      while (steps.length < 3) steps.push(kws[steps.length] || `Phase ${steps.length + 1}`);
+      const boxW = Math.min(250, W * 0.22), boxH = 110;
+      const gap = (W - 140 - boxW * 3) / 2;
+      steps.forEach((st, k) => {
+        const bx = 70 + k * (boxW + gap);
+        const by = cy - boxH / 2 + (k === 1 ? -35 : 20);
+        elements.push({ id: `n${k}`, kind: 'node', label: st, x: bx, y: by, w: boxW, h: boxH, start: k * 0.28, end: k * 0.28 + 0.22, color: accent });
+        if (k < steps.length - 1) {
+          elements.push({ id: `ar${k}`, kind: 'arrow', x: bx + boxW + 10, y: by + boxH / 2, x2: bx + boxW + gap - 10, y2: cy + (k + 1 === 1 ? -35 : 20), start: k * 0.28 + 0.18, end: (k + 1) * 0.28 + 0.04, color: accent });
+        }
+      });
+    } else if (sceneType === 'comparison_before_after') {
+      const leftLabel = this.shortPhrase(clauses[0] || 'Before', 4);
+      const rightLabel = this.shortPhrase(clauses[1] || 'After', 4);
+      elements.push(
+        { id: 'div', kind: 'divider', x: cx, y: safeTop + 15, x2: cx, y2: safeBot - 15, start: 0.0, end: 0.15, color: accent },
+        { id: 'b_tag', kind: 'badge', label: 'BEFORE', x: W * 0.25 - 65, y: safeTop + 12, w: 130, h: 36, start: 0.08, end: 0.20, color: '#64748B' },
+        { id: 'b_ill', kind: 'illustration', shape: IllustrationEngineV3.pickIllustrationForText(leftLabel, 'person_thinking'), label: leftLabel, x: W * 0.25 - 125, y: cy - 125, w: 250, h: 220, start: 0.16, end: 0.52 },
+        { id: 'a_tag', kind: 'badge', label: 'AFTER', x: W * 0.75 - 65, y: safeTop + 12, w: 130, h: 36, start: 0.48, end: 0.60, color: accent },
+        { id: 'a_ill', kind: 'illustration', shape: IllustrationEngineV3.pickIllustrationForText(rightLabel, 'person_celebrating'), label: rightLabel, x: W * 0.75 - 125, y: cy - 125, w: 250, h: 220, start: 0.56, end: 0.94 }
+      );
+    } else if (sceneType === 'chart_data') {
+      const chartW = Math.min(460, W * 0.44), chartH = Math.min(340, usableH * 0.72);
+      elements.push(
+        { id: 'ch', kind: 'chart', shape: 'bar_chart', x: 76, y: cy - chartH / 2, w: chartW, h: chartH, start: 0.04, end: 0.58, color: accent },
+        { id: 'kpi', kind: 'badge', label: scene.numVal ? `${scene.numVal}%` : '+42% ↑', x: 76 + chartW + 60, y: cy - 120, w: 180, h: 56, start: 0.54, end: 0.72, color: accent },
+        { id: 'lbl', kind: 'label', label: mainIdea, x: 76 + chartW + 40, y: cy - 30, w: W - (76 + chartW + 140), h: 120, start: 0.68, end: 0.96 }
+      );
+    } else if (sceneType === 'mindmap') {
+      const hubIllus = mainIllus;
+      const branches = [kws[0] || 'Core', kws[1] || 'Factor', kws[2] || 'Impact', kws[3] || 'Result'].slice(0, 3);
+      elements.push(
+        { id: 'hub', kind: 'illustration', shape: hubIllus, label: mainIdea, x: cx - 120, y: cy - 115, w: 240, h: 230, start: 0.02, end: 0.36 }
+      );
+      const targets = [
+        { x: 95, y: cy - 165 },
+        { x: W - 335, y: cy - 165 },
+        { x: W - 335, y: cy + 65 }
+      ];
+      branches.forEach((br, k) => {
+        const tg = targets[k];
+        elements.push(
+          { id: `mb_ar_${k}`, kind: 'arrow', x: k === 0 ? cx - 125 : cx + 125, y: cy, x2: k === 0 ? tg.x + 235 : tg.x - 10, y2: tg.y + 45, start: 0.34 + k * 0.2, end: 0.44 + k * 0.2, color: accent },
+          { id: `mb_nd_${k}`, kind: 'node', label: br, x: tg.x, y: tg.y, w: 240, h: 90, start: 0.42 + k * 0.2, end: 0.56 + k * 0.2, color: accent }
+        );
+      });
+    } else if (sceneType === 'timeline_sequence') {
+      const steps = [0, 1, 2].map(k => this.shortPhrase(clauses[k] || kws[k] || `Stage ${k + 1}`, 3));
+      elements.push({ id: 'tline', kind: 'arrow', x: 110, y: cy + 65, x2: W - 110, y2: cy + 65, start: 0.02, end: 0.22, color: accent });
+      steps.forEach((st, k) => {
+        const mx = 140 + k * ((W - 480) / 2);
+        const shape = IllustrationEngineV3.pickIllustrationForText(st, k === 0 ? 'seed_to_tree' : (k === 1 ? 'gears_system' : 'rocket'));
+        elements.push(
+          { id: `tm_ill_${k}`, kind: 'illustration', shape, label: st, x: mx, y: cy - 150, w: 190, h: 190, start: 0.20 + k * 0.24, end: 0.42 + k * 0.24 },
+          { id: `tm_bd_${k}`, kind: 'badge', label: scene.year && k === 0 ? String(scene.year) : `0${k + 1}`, x: mx + 55, y: cy + 80, w: 80, h: 36, start: 0.36 + k * 0.24, end: 0.46 + k * 0.24, color: accent }
+        );
+      });
+    } else if (sceneType === 'step_by_step') {
+      const steps = [0, 1, 2].map(k => this.shortPhrase(clauses[k] || kws[k] || `Step ${k + 1}`, 3));
+      steps.forEach((st, k) => {
+        const sx = 100 + k * ((W - 440) / 2);
+        const sy = cy + 60 - k * 85;
+        elements.push(
+          { id: `sb_${k}`, kind: 'badge', label: `Step ${k + 1}`, x: sx, y: sy - 42, w: 100, h: 34, start: k * 0.3, end: k * 0.3 + 0.12, color: accent },
+          { id: `sn_${k}`, kind: 'node', label: st, x: sx, y: sy, w: 230, h: 88, start: k * 0.3 + 0.08, end: k * 0.3 + 0.26, color: accent }
+        );
+        if (k < 2) {
+          elements.push({ id: `sa_${k}`, kind: 'arrow', x: sx + 235, y: sy + 30, x2: sx + ((W - 440) / 2) - 10, y2: sy - 45, start: k * 0.3 + 0.24, end: (k + 1) * 0.3 + 0.02, color: accent });
+        }
+      });
+    } else if (sceneType === 'visual_metaphor') {
+      const leftShape = mainIllus;
+      const rightShape = IllustrationEngineV3.pickIllustrationForText(clauses[1] || '', leftShape === 'seed_to_tree' ? 'growing_company' : 'target_goal');
+      elements.push(
+        { id: 'vm_l', kind: 'illustration', shape: leftShape, label: kws[0] || mainIdea, x: 110, y: cy - 135, w: 280, h: 260, start: 0.02, end: 0.40 },
+        { id: 'vm_ar', kind: 'arrow', x: 410, y: cy - 10, x2: W - 430, y2: cy - 10, start: 0.38, end: 0.56, color: accent },
+        { id: 'vm_b', kind: 'badge', label: '≈', x: cx - 32, y: cy - 75, w: 64, h: 40, start: 0.44, end: 0.58, color: accent },
+        { id: 'vm_r', kind: 'illustration', shape: rightShape, label: this.shortPhrase(clauses[1] || kws[1] || 'Outcome', 4), x: W - 390, y: cy - 135, w: 280, h: 260, start: 0.54, end: 0.96 }
+      );
+    } else if (sceneType === 'multi_relationship') {
+      const labels = [kws[0] || mainIdea, kws[1] || 'System', kws[2] || 'Outcome'];
+      const coords = [
+        { x: cx - 105, y: safeTop + 18 },
+        { x: 120, y: cy + 35 },
+        { x: W - 340, y: cy + 35 }
+      ];
+      coords.forEach((pt, k) => {
+        const sh = IllustrationEngineV3.pickIllustrationForText(labels[k], k === 0 ? mainIllus : 'gears_system');
+        elements.push({ id: `mr_i${k}`, kind: 'illustration', shape: sh, label: labels[k], x: pt.x, y: pt.y, w: 210, h: 195, start: k * 0.25, end: k * 0.25 + 0.26 });
+      });
+      elements.push(
+        { id: 'mr_a1', kind: 'arrow', x: cx - 115, y: safeTop + 120, x2: 245, y2: cy + 35, start: 0.28, end: 0.42, color: accent },
+        { id: 'mr_a2', kind: 'arrow', x: 345, y: cy + 125, x2: W - 355, y2: cy + 125, start: 0.55, end: 0.70, color: accent },
+        { id: 'mr_a3', kind: 'arrow', x: W - 235, y: cy + 35, x2: cx + 115, y2: safeTop + 120, start: 0.78, end: 0.95, color: accent }
+      );
+    } else if (sceneType === 'visual_summary') {
+      const pts = [0, 1, 2].map(k => this.shortPhrase(clauses[k] || kws[k] || `Takeaway ${k + 1}`, 4));
+      elements.push({ id: 'vs_b', kind: 'badge', label: mainIdea, x: cx - 220, y: safeTop + 16, w: 440, h: 46, start: 0.02, end: 0.22, color: accent });
+      pts.forEach((pt, k) => {
+        const px = 90 + k * ((W - 390) / 2);
+        const sh = IllustrationEngineV3.pickIllustrationForText(pt, k === 0 ? 'target_goal' : (k === 1 ? 'shield_security' : 'rocket'));
+        elements.push({ id: `vs_c${k}`, kind: 'illustration', shape: sh, label: pt, x: px, y: cy - 85, w: 220, h: 220, start: 0.22 + k * 0.24, end: 0.46 + k * 0.24 });
+      });
+    } else if (sceneType === 'people_activity' || sceneType === 'environment_objects') {
+      const secShape = sceneType === 'environment_objects' ? 'sun_clouds' : 'lightbulb_idea';
+      elements.push(
+        { id: 'horizon', kind: 'divider', x: 75, y: cy + 150, x2: W - 75, y2: cy + 150, start: 0.0, end: 0.14, color: '#94A3B8' },
+        { id: 'env_main', kind: 'illustration', shape: mainIllus, label: mainIdea, x: 95, y: cy - 135, w: 300, h: 280, start: 0.10, end: 0.48 },
+        { id: 'env_ar', kind: 'arrow', x: 415, y: cy - 10, x2: 530, y2: cy - 40, start: 0.46, end: 0.60, color: accent },
+        { id: 'env_sec', kind: 'illustration', shape: IllustrationEngineV3.pickIllustrationForText(clauses[1] || '', secShape), label: this.shortPhrase(clauses[1] || kws[1] || '', 4), x: 545, y: cy - 155, w: 210, h: 200, start: 0.56, end: 0.82 },
+        { id: 'env_lbl', kind: 'label', label: this.shortPhrase(viewerMessage, 6), x: 545, y: cy + 55, w: W - 610, h: 80, start: 0.78, end: 0.98 }
+      );
+    } else {
+      // illustrated_concept: Compositional dual-element visual scene (main sketch + connecting arrow + supporting prop + concise label)
+      let propShape = IllustrationEngineV3.pickIllustrationForText(clauses[1] || kws[1] || '', mainIllus === 'person_thinking' ? 'lightbulb_idea' : 'gears_system');
+      if (propShape === mainIllus) propShape = mainIllus === 'planner_notebook' ? 'broken_plan' : (mainIllus === 'ai_brain' ? 'clock_time' : 'target_goal');
+      elements.push(
+        { id: 'horizon', kind: 'divider', x: 80, y: cy + 145, x2: W - 80, y2: cy + 145, start: 0.0, end: 0.12, color: '#CBD5E1' },
+        { id: 'hero', kind: 'illustration', shape: mainIllus, label: kws[0] || mainIdea, x: 95, y: cy - 140, w: 310, h: 280, start: 0.08, end: 0.46 },
+        { id: 'link_ar', kind: 'arrow', x: 425, y: cy - 15, x2: 540, y2: cy - 15, start: 0.44, end: 0.58, color: accent },
+        { id: 'prop', kind: 'illustration', shape: propShape, label: this.shortPhrase(clauses[1] || kws[1] || '', 4), x: 555, y: cy - 135, w: 220, h: 215, start: 0.55, end: 0.82 },
+        { id: 'hl', kind: 'label', label: mainIdea, x: 795, y: cy - 90, w: W - 850, h: 150, start: 0.76, end: 0.98 }
+      );
+    }
+
+    const cameraBeats = elements
+      .filter(e => e.kind !== 'arrow' && e.kind !== 'connector' && e.kind !== 'divider')
+      .map(e => ({ tStart: e.start, tEnd: e.end, cx: e.x + (e.w || 160) / 2, cy: e.y + (e.h || 120) / 2, zoom: 1.07 }));
+
+    const plan = { isAiGenerated: false, sceneType, mainIdea, viewerMessage, elements, cameraBeats };
+    LayoutEngineV3.resolveCollisions(plan, W, H, false);
+    plan.quality = LayoutEngineV3.validateScenePlan(plan, W, H);
+    return plan;
+  }
+};
+
+// ---------- 4. LayoutEngineV3: Collision Avoidance & Quality Gate ----------
+const LayoutEngineV3 = {
+  boxesOverlap(a, b, pad = 12) {
+    return !(a.x + a.w + pad <= b.x || b.x + b.w + pad <= a.x || a.y + a.h + pad <= b.y || b.y + b.h + pad <= a.y);
+  },
+
+  resolveCollisions(plan, W = 1280, H = 720, keepMainArtworkFixed = false) {
+    const items = (plan.elements || []).filter(e => e.w && e.h && !(keepMainArtworkFixed && e.kind === 'ai_svg'));
+    const minX = 44, maxX = W - 44, minY = 92, maxY = H - 84;
+    items.forEach(it => {
+      if (it.w > maxX - minX) it.w = maxX - minX;
+      if (it.h > maxY - minY) it.h = maxY - minY;
+      it.x = Math.max(minX, Math.min(maxX - it.w, it.x));
+      it.y = Math.max(minY, Math.min(maxY - it.h, it.y));
+    });
+    for (let pass = 0; pass < 6; pass++) {
+      let moved = false;
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+          const a = items[i], b = items[j];
+          if (this.boxesOverlap(a, b, 10)) {
+            const dy = (b.y + b.h / 2) - (a.y + a.h / 2);
+            if (dy >= 0) b.y = Math.min(maxY - b.h, b.y + 24);
+            else a.y = Math.min(maxY - a.h, a.y + 24);
+            moved = true;
+          }
+        }
+      }
+      if (!moved) break;
+    }
+  },
+
+  validateScenePlan(plan, W = 1280, H = 720) {
+    const items = (plan.elements || []).filter(e => e.w && e.h && e.kind !== 'ai_svg');
+    let collisions = 0, outOfBounds = 0;
+    items.forEach(it => {
+      if (it.x < 24 || it.y < 60 || it.x + it.w > W - 24 || it.y + it.h > H - 40) outOfBounds++;
+    });
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        if (this.boxesOverlap(items[i], items[j], 6)) collisions++;
+      }
+    }
+    const score = Math.max(0, 100 - collisions * 22 - outOfBounds * 18);
+    return { score, collisions, outOfBounds, ok: collisions === 0 && outOfBounds === 0 };
+  }
+};
+
+// ---------- 5. HandEngineV3: Path-Tip Tracking & Tangent Rotation ----------
+function WB3_drawHandWithAngle(ctx, tip) {
+  if (!state.wbShowHand || !el.handPenAsset || !el.handPenAsset.complete) return;
+  const handAsset = (typeof getMaskedHand === 'function' ? getMaskedHand() : null) || el.handPenAsset;
+  const S = WB.S || 1, now = performance.now();
+  const H = WB.hand || (WB.hand = { x: 0, y: 0, angle: 0, lift: 0, t: now, init: false });
+  const dt = Math.min(0.1, (now - H.t) / 1000);
+  H.t = now;
+  const home = { x: el.wbCanvas.width + 70 * S, y: el.wbCanvas.height + 50 * S, angle: 0, drawing: false };
+  if (!H.init) { H.x = home.x; H.y = home.y; H.angle = 0; H.init = true; }
+  const tg = tip || home;
+  const dist = Math.hypot(tg.x - H.x, tg.y - H.y);
+  const far = dist > 220 * S;
+  const k = 1 - Math.exp(-dt * (tip ? (far ? 14 : 42) : 9));
+  H.x += (tg.x - H.x) * k;
+  H.y += (tg.y - H.y) * k;
+
+  const targetAng = (tip && tip.drawing && !far) ? Math.max(-0.22, Math.min(0.22, (tip.angle || 0) * 0.25)) : 0;
+  H.angle += (targetAng - H.angle) * (1 - Math.exp(-dt * 18));
+
+  const targetLift = (!tip || far || !tip.drawing) ? 1 : 0;
+  H.lift += (targetLift - H.lift) * (1 - Math.exp(-dt * 16));
+
+  if (!tip && Math.hypot(H.x - home.x, H.y - home.y) < 30 * S) return;
+
+  const dw = 230 * 0.84 * S, dh = 247 * 0.84 * S;
+  const vib = (tip && tip.drawing && !far) ? Math.sin(now / 48) * 0.65 * S : 0;
+  const liftOffset = H.lift * 10 * S;
+
+  ctx.save();
+  ctx.translate(H.x + vib, H.y - liftOffset + vib * 0.4);
+  ctx.rotate(H.angle);
+  ctx.scale(1 + H.lift * 0.04, 1 + H.lift * 0.04);
+  ctx.drawImage(handAsset, -10 * S, -0.138 * dh - 10 * S, dw, dh);
+  ctx.restore();
+}
+
+// ---------- 6. RendererV3 ----------
+
+
+// ---------- 8. GitHubSceneRepo (External SVG Scenes via jsDelivr + GitHub API + catalog.json) ----------
+const GitHubSceneRepo = {
+  repo: '',
+  branch: 'main',
+  subpath: '',
+  customCatalogUrl: '',
+  loadedRepoKey: '',
+  items: [],
+  svgCache: new Map(),
+  localFiles: new Map(),
+
+  _currentKey() {
+    return `${this.repo}|${this.branch}|${this.subpath}|${this.customCatalogUrl}`;
+  },
+
+  parseRepoInput(rawInput, fallbackBranch = 'main') {
+    let val = String(rawInput || '').trim();
+    const out = { repo: '', branch: String(fallbackBranch || 'main').trim() || 'main', subpath: '', customCatalogUrl: '' };
+    if (!val) return out;
+
+    // Direct catalog.json URL
+    if (/^https?:\/\/.+\.json(?:\?.*)?$/i.test(val)) {
+      out.customCatalogUrl = val.split('#')[0];
+      return out;
+    }
+
+    // Normalize GitHub URLs: https://(www.)github.com/owner/repo(.git)(/tree/branch/subpath)
+    val = val.split('#')[0].split('?')[0].trim();
+    val = val.replace(/^https?:\/\/(?:www\.)?github\.com\//i, '');
+    val = val.replace(/^github\.com\//i, '');
+    val = val.replace(/^\/+|\/+$/g, '');
+
+    // Handle raw.githubusercontent.com/owner/repo/branch/...
+    const rawMatch = val.match(/^https?:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/([^/]+)(?:\/(.*))?$/i);
+    if (rawMatch) {
+      out.repo = rawMatch[1].replace(/\.git$/i, '');
+      out.branch = rawMatch[2];
+      return out;
+    }
+
+    const parts = val.split('/').filter(Boolean);
+    if (parts.length >= 2) {
+      const owner = parts[0];
+      const repoName = parts[1].replace(/\.git$/i, '');
+      out.repo = `${owner}/${repoName}`;
+      if ((parts[2] === 'tree' || parts[2] === 'blob') && parts[3]) {
+        out.branch = parts[3];
+        if (parts.length > 4) out.subpath = parts.slice(4).join('/');
+      }
+    } else {
+      out.repo = val.replace(/\.git$/i, '');
+    }
+    return out;
+  },
+
+  initFromStorage() {
+    try {
+      this.repo = localStorage.getItem('p2a_gh_repo') || '';
+      this.branch = localStorage.getItem('p2a_gh_branch') || 'main';
+      this.subpath = localStorage.getItem('p2a_gh_subpath') || '';
+      this.customCatalogUrl = localStorage.getItem('p2a_gh_catalog_url') || '';
+      const cached = localStorage.getItem('p2a_gh_catalog_cache');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed?.items)) this.items = parsed.items;
+      }
+    } catch (e) {}
+  },
+
+  saveSettings(repoInput, branch, customUrl = '') {
+    const parsed = this.parseRepoInput(repoInput, branch);
+    this.repo = parsed.repo;
+    this.branch = parsed.branch || 'main';
+    this.subpath = parsed.subpath || '';
+    this.customCatalogUrl = String(customUrl || parsed.customCatalogUrl || '').trim();
+    try {
+      localStorage.setItem('p2a_gh_repo', this.repo);
+      localStorage.setItem('p2a_gh_branch', this.branch);
+      localStorage.setItem('p2a_gh_subpath', this.subpath);
+      localStorage.setItem('p2a_gh_catalog_url', this.customCatalogUrl);
+    } catch (e) {}
+    return parsed;
+  },
+
+  buildAssetUrl(relPath, useRawFallback = false) {
+    const clean = String(relPath || '').replace(/^\/+/, '');
+    if (/^https?:\/\//i.test(clean)) return clean;
+    if (this.customCatalogUrl && !this.repo) {
+      const base = this.customCatalogUrl.replace(/\/[^/]+$/, '');
+      return `${base}/${clean}`;
+    }
+    const encodedPath = clean.split('/').map(seg => encodeURIComponent(seg)).join('/');
+    if (useRawFallback) {
+      return `https://raw.githubusercontent.com/${this.repo}/${encodeURIComponent(this.branch)}/${encodedPath}`;
+    }
+    return `https://cdn.jsdelivr.net/gh/${this.repo}@${encodeURIComponent(this.branch)}/${encodedPath}`;
+  },
+
+  _pathsToItems(svgPaths) {
+    let list = svgPaths;
+    if (this.subpath) {
+      const prefix = this.subpath.replace(/^\/+|\/+$/g, '') + '/';
+      const filtered = svgPaths.filter(p => p.startsWith(prefix));
+      if (filtered.length) list = filtered;
+    }
+    return list.map(p => ({
+      p,
+      t: p.replace(/\.svg$/i, '').replace(/[/_\-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([a-zA-Z])(\d)/g, '$1 $2').replace(/(\d)([a-zA-Z])/g, '$1 $2').toLowerCase()
+    }));
+  },
+
+  async loadCatalog(force = false) {
+    const key = this._currentKey();
+    if (!force && this.items.length && this.loadedRepoKey === key) return this.items.length;
+    if (!this.repo && !this.customCatalogUrl) {
+      throw new Error('أدخل رابط مستودع GitHub أو اسم المستودع (username/repo) أولاً.');
+    }
+    if (this.repo && /^topics\//i.test(this.repo)) {
+      throw new Error('هذا رابط تصنيف (GitHub Topic) وليس مستودعاً مباشراً — افتحه واختر مستودعاً مثل username/repo.');
+    }
+    if (this.repo && !/^[^/\s]+\/[^/\s]+$/.test(this.repo)) {
+      throw new Error('صيغة المستودع غير صحيحة. مثال: balazser/undraw-svg-collection أو رابط GitHub كامل.');
+    }
+
+    let data = null, lastErr = null;
+
+    // 1. Try catalog.json only if customCatalogUrl is explicitly provided (avoids noisy 404/timeout on standard GitHub repos)
+    const catalogUrls = this.customCatalogUrl ? [this.customCatalogUrl] : [];
+
+    for (const u of catalogUrls) {
+      try {
+        const res = await fetch(u, { cache: force ? 'reload' : 'default' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        if (json && Array.isArray(json.items) && json.items.length) {
+          data = json;
+          break;
+        }
+      } catch (e) { lastErr = e; }
+    }
+
+    const branchesToTry = Array.from(new Set([this.branch || 'main', 'main', 'master']));
+
+    // 2. Fallback: jsDelivr Data API (CORS-friendly, NO 60/hr GitHub API rate limit!)
+    if ((!data || !Array.isArray(data.items) || !data.items.length) && this.repo) {
+      for (const br of branchesToTry) {
+        try {
+          const jsdUrl = `https://data.jsdelivr.com/v1/package/gh/${this.repo}@${encodeURIComponent(br)}/flat`;
+          const res = await fetch(jsdUrl);
+          if (!res.ok) { lastErr = new Error(`jsDelivr HTTP ${res.status}`); continue; }
+          const jsdData = await res.json();
+          if (Array.isArray(jsdData?.files)) {
+            const svgPaths = jsdData.files
+              .map(f => String(f.name || '').replace(/^\/+/, ''))
+              .filter(p => /\.svg$/i.test(p));
+            if (svgPaths.length) {
+              this.branch = br;
+              try { localStorage.setItem('p2a_gh_branch', br); } catch (e) {}
+              data = { items: this._pathsToItems(svgPaths) };
+              break;
+            } else {
+              lastErr = new Error('لم يتم العثور على ملفات SVG داخل هذا المستودع');
+            }
+          }
+        } catch (e) { lastErr = e; }
+      }
+    }
+
+    // 3. Fallback: Direct GitHub REST API (auto-detects default_branch if needed)
+    if ((!data || !Array.isArray(data.items) || !data.items.length) && this.repo) {
+      try {
+        const repoMetaRes = await fetch(`https://api.github.com/repos/${this.repo}`);
+        if (repoMetaRes.ok) {
+          const meta = await repoMetaRes.json();
+          if (meta?.default_branch && !branchesToTry.includes(meta.default_branch)) {
+            branchesToTry.unshift(meta.default_branch);
+          }
+        }
+      } catch (e) {}
+
+      for (const br of branchesToTry) {
+        try {
+          const treeUrl = `https://api.github.com/repos/${this.repo}/git/trees/${encodeURIComponent(br)}?recursive=1`;
+          const res = await fetch(treeUrl);
+          if (!res.ok) {
+            lastErr = new Error(res.status === 403 ? 'تجاوز حد طلبات GitHub API المؤقت (403)' : `GitHub API HTTP ${res.status}`);
+            continue;
+          }
+          const treeData = await res.json();
+          if (Array.isArray(treeData?.tree)) {
+            this.branch = br;
+            try { localStorage.setItem('p2a_gh_branch', br); } catch (e) {}
+            const svgPaths = treeData.tree
+              .filter(n => n.type === 'blob' && /\.svg$/i.test(n.path))
+              .map(n => n.path);
+            if (svgPaths.length) {
+              data = { items: this._pathsToItems(svgPaths) };
+              break;
+            } else {
+              lastErr = new Error('المستودع لا يحتوي على ملفات SVG');
+            }
+          }
+        } catch (e) { lastErr = e; }
+      }
+    }
+
+    if (!data || !Array.isArray(data.items) || !data.items.length) {
+      throw new Error(`تعذر قراءة الرسومات من المستودع (${lastErr?.message || 'تأكد أن المستودع Public ويحتوي على ملفات SVG'})`);
+    }
+    this.items = data.items;
+    this.loadedRepoKey = key;
+    try {
+      const serialized = JSON.stringify({ items: this.items.slice(0, 25000) });
+      if (serialized.length < 4500000) localStorage.setItem('p2a_gh_catalog_cache', serialized);
+    } catch (e) {}
+    return this.items.length;
+  },
+
+  _arToEnConcepts(text) {
+    const map = [
+      [/نجاح|فوز|احتفال|إنجاز|انجاز|تحقيق/, 'success celebration trophy win achieve'],
+      [/فشل|خطأ|خسارة|عائق|مشكلة/, 'error warning bug problem fail'],
+      [/فكرة|إبداع|ابداع|ابتكار|مصباح/, 'idea lightbulb creative brain think'],
+      [/فريق|تعاون|شراكة|اجتماع|موظف/, 'team collaboration meeting group people'],
+      [/عمل|مكتب|وظيفة|إنتاجية|انتاجية|مهام/, 'work office desk laptop productivity'],
+      [/نمو|تطور|زيادة|ارباح|أرباح|تصاعد/, 'growth chart analytics upward arrow'],
+      [/مال|استثمار|اقتصاد|ميزانية|بنك|ثروة/, 'money finance investment bank coin'],
+      [/وقت|ساعة|جدول|خطة|تخطيط|عادة|عادات/, 'time clock schedule calendar planner'],
+      [/تعلم|دراسة|كتاب|بحث|قراءة|علم|طالب/, 'learning education book study reading'],
+      [/ذكاء|تقنية|برمجة|كمبيوتر|حاسوب|خوارزمية/, 'technology coding computer ai data'],
+      [/توتر|قلق|ضغط|تعب|إرهاق|ارهاق/, 'stress worried tired overwhelmed'],
+      [/صحة|طب|طبيب|مستشفى|قلب|علاج/, 'health doctor medical heart care'],
+      [/أمان|امان|حماية|درع|خصوصية/, 'security shield protect safe lock'],
+      [/هدف|تركيز|رؤية|مستقبل|طريق/, 'target goal focus roadmap journey'],
+      [/تواصل|رسالة|بريد|حديث|حوار/, 'communication message chat talk mail'],
+      [/منزل|بيت|عائلة|أسرة|اسرة/, 'home house family'],
+      [/عالم|دولي|كوكب|سفر|إنترنت|انترنت/, 'world globe network connect travel'],
+      [/مقارنة|توازن|خيار|قرار/, 'compare balance choice decision']
+    ];
+    const extra = [];
+    for (const [re, en] of map) {
+      if (re.test(text)) extra.push(en);
+    }
+    return extra.join(' ');
+  },
+
+  searchWithScores(query, limit = 6) {
+    if (!this.items.length) return [];
+    const rawQ = String(query || '').toLowerCase();
+    const expanded = `${rawQ} ${this._arToEnConcepts(rawQ)}`;
+    const stop = new Set(['the','and','for','with','that','this','from','into','your','have','will','are','was','were','been','they','them','their','what','when','where','which','how','why','who','can','just','not','but','more','about','than','then','also','only','very','each','every','all','one','two','three','in','on','to','of','is','it','as','at','by','or','an','be','if','we','he','she','من','في','على','إلى','الى','عن','مع','هذا','هذه','التي','الذي','كان','أن','ان','ثم','أو','كما','بين','كل','بعد','قبل','حتى','عند']);
+    const tokens = expanded
+      .replace(/[^a-z0-9\u0600-\u06FF\s]/g, ' ')
+      .split(/\s+/)
+      .filter(w => w.length >= 3 && !stop.has(w));
+    if (!tokens.length) return this.items.slice(0, limit).map(item => ({ item, score: 0 }));
+
+    const scored = [];
+    for (let i = 0; i < this.items.length; i++) {
+      const it = this.items[i];
+      const hay = (it.t || it.p || '').toLowerCase();
+      let score = 0;
+      for (let k = 0; k < tokens.length; k++) {
+        const tok = tokens[k];
+        if (hay.includes(tok)) {
+          score += (k === 0 ? 3 : 2);
+          if (hay.split(' ').includes(tok)) score += 1.5;
+        }
+      }
+      if (score > 0) scored.push({ item: it, score });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, limit);
+  },
+
+  search(query, limit = 6) {
+    return this.searchWithScores(query, limit).map(s => s.item);
+  },
+
+  async fetchSvg(relPath) {
+    if (!relPath) return null;
+    if (this.svgCache.has(relPath)) return this.svgCache.get(relPath);
+    if (this.localFiles && this.localFiles.has(relPath)) {
+      try {
+        const text = await this.localFiles.get(relPath).text();
+        if (text && /<svg[\s>]/i.test(text)) {
+          this.svgCache.set(relPath, text);
+          return text;
+        }
+      } catch (e) {}
+      return null;
+    }
+    const urls = [this.buildAssetUrl(relPath, false), this.buildAssetUrl(relPath, true)];
+    for (const url of urls) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const text = await res.text();
+        if (text && /<svg[\s>]/i.test(text)) {
+          this.svgCache.set(relPath, text);
+          return text;
+        }
+      } catch (e) {}
+    }
+    return null;
+  },
+
+  async applyToScene(sc, relPath) {
+    const svg = await this.fetchSvg(relPath);
+    if (!svg) return false;
+    sc.aiSvgMarkup = svg;
+    sc.repoSvgPath = relPath;
+    sc.v3Plan = ArtDirectorV3.buildScenePlan(sc, sc.i || 0, state.wbScenes.length || 1, '', WB.W || 1280, WB.H || 720);
+    return true;
+  },
+
+  loadLocalFiles(fileList) {
+    const files = Array.from(fileList || []).filter(f => /\.svg$/i.test(f.name));
+    if (!files.length) return Promise.resolve(0);
+    this.svgCache.clear();
+    if (!this.localFiles) this.localFiles = new Map();
+    this.localFiles.clear();
+    const items = [];
+    for (const f of files) {
+      const rel = f.webkitRelativePath || f.name;
+      this.localFiles.set(rel, f);
+      items.push({
+        p: rel,
+        t: rel
+          .replace(/\.svg$/i, '')
+          .replace(/[/\_\-]+/g, ' ')
+          .replace(/([a-z])([A-Z])/g, '$1 $2')
+          .replace(/([a-zA-Z])(\d)/g, '$1 $2')
+          .replace(/(\d)([a-zA-Z])/g, '$1 $2')
+          .toLowerCase()
+      });
+    }
+    this.items = items;
+    this.loadedRepoKey = 'local-folder';
+    return Promise.resolve(items.length);
+  },
+
+  async applyToAllScenes(onProgress) {
+    if (this.loadedRepoKey !== 'local-folder' && (!this.items.length || this.loadedRepoKey !== this._currentKey())) {
+      await this.loadCatalog(true);
+    }
+    let ok = 0;
+    const usedPaths = new Set();
+    for (let i = 0; i < state.wbScenes.length; i++) {
+      const sc = state.wbScenes[i];
+      if (onProgress) onProgress(i + 1, state.wbScenes.length);
+      const q = (sc.aiSearchQueries && sc.aiSearchQueries.join(' ')) || sc.visualPrompt || sc.bullets?.join(' ') || sc.text || '';
+      const matches = this.search(q, 10);
+      sc.repoMatches = matches;
+      if (matches.length) {
+        const chosen = matches.find(m => !usedPaths.has(m.p)) || matches[0];
+        usedPaths.add(chosen.p);
+        if (await this.applyToScene(sc, chosen.p)) ok++;
+      }
+    }
+    return ok;
+  }
+};
+GitHubSceneRepo.initFromStorage();
+
+// ---------- 7. SketchTracerEngine (AI / Uploaded Sketch Image -> Hand-Drawn Vector Strokes) ----------
+const SketchTracerEngine = {
+  traceImageToStrokes(img, maxW = 240, maxH = 160) {
+    const c = document.createElement('canvas');
+    const ratio = Math.min(maxW / (img.naturalWidth || img.width || maxW), maxH / (img.naturalHeight || img.height || maxH));
+    const w = Math.max(40, Math.round((img.naturalWidth || img.width || maxW) * ratio));
+    const h = Math.max(40, Math.round((img.naturalHeight || img.height || maxH) * ratio));
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+
+    // Binarize dark ink pixels
+    const ink = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2], a = data[i * 4 + 3];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (a > 80 && lum < 175) ink[i] = 1;
+    }
+
+    // Extract 8-connected contour chains
+    const visited = new Uint8Array(w * h);
+    const strokes = [];
+    const dirs = [[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const idx = y * w + x;
+        if (!ink[idx] || visited[idx]) continue;
+        const pts = [];
+        let cx = x, cy = y;
+        while (pts.length < 450) {
+          const ci = cy * w + cx;
+          visited[ci] = 1;
+          pts.push({ x: cx / w, y: cy / h });
+          let found = false;
+          for (let d = 0; d < 8; d++) {
+            const nx = cx + dirs[d][0], ny = cy + dirs[d][1];
+            if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
+              const ni = ny * w + nx;
+              if (ink[ni] && !visited[ni]) { cx = nx; cy = ny; found = true; break; }
+            }
+          }
+          if (!found) break;
+        }
+        if (pts.length >= 6) {
+          // Downsample slightly for smooth fast marker strokes
+          const simp = [];
+          for (let k = 0; k < pts.length; k += 2) simp.push(pts[k]);
+          if (simp[simp.length - 1] !== pts[pts.length - 1]) simp.push(pts[pts.length - 1]);
+          strokes.push(simp);
+        }
+      }
+    }
+    // Sort longest structural strokes first, cap at 140 strokes for crisp 60fps
+    strokes.sort((a, b) => b.length - a.length);
+    return strokes.slice(0, 140);
+  },
+
+  drawTracedSketch(ctx, sc, box, progress, inkColor) {
+    const strokes = sc.tracedStrokes;
+    if (!strokes || !strokes.length) return null;
+    const total = strokes.length;
+    let tip = null;
+
+    if (sc.tracedImage && progress > 0.72) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.82, ((progress - 0.72) / 0.28) * 0.82);
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.drawImage(sc.tracedImage, box.x, box.y, box.w, box.h);
+      ctx.restore();
+    }
+
+    strokes.forEach((st, idx) => {
+      const s0 = (idx / total) * 0.88;
+      const s1 = ((idx + 1.4) / total) * 0.94;
+      const lp = Math.max(0, Math.min(1, (progress - s0) / Math.max(0.04, s1 - s0)));
+      if (lp <= 0) return;
+      const scaled = st.map(pt => ({ x: box.x + pt.x * box.w, y: box.y + pt.y * box.h }));
+      ctx.save();
+      ctx.strokeStyle = inkColor;
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const tp = WB3_strokePolyWithAngle(ctx, scaled, lp, { sketch: false });
+      if (lp > 0 && lp < 1 && tp) tip = tp;
+      else if (lp >= 1 && !tip && tp) tip = tp;
+      ctx.restore();
+    });
+    return tip;
+  },
+
+  async generateAiSketchForScene(sc) {
+    const desc = (sc.visualPrompt || sc.narrationBeat || sc.text || '').slice(0, 200);
+    const prompt = encodeURIComponent(`clean black ink hand-drawn whiteboard sketch illustration on pure solid white background, minimalist educational RSA Animate style, no text, no letters, no watermark: ${desc}`);
+    const url = `https://image.pollinations.ai/prompt/${prompt}?width=768&height=512&nologo=true&seed=${sc.seed || 42}`;
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      const timer = setTimeout(() => resolve(false), 18000);
+      img.onload = () => {
+        clearTimeout(timer);
+        try {
+          sc.tracedImage = img;
+          sc.tracedStrokes = this.traceImageToStrokes(img);
+          resolve(sc.tracedStrokes.length > 0);
+        } catch (e) { resolve(false); }
+      };
+      img.onerror = () => { clearTimeout(timer); resolve(false); };
+      img.src = url;
+    });
+  }
+};
+
+function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, thS, isPreview = false) {
+  let liveTip = null;
+  const setTip = (tp) => { if (tp && tp.drawing) liveTip = tp; else if (tp && !liveTip) liveTip = tp; };
+  plan.elements.forEach((elItem, idx) => {
+    const s0 = isPreview ? 0 : Math.max(0, Math.min(0.95, Number(elItem.start) || 0));
+    const s1 = isPreview ? 0.01 : Math.max(s0 + 0.05, Math.min(1, Number(elItem.end) || 1));
+    const p = isPreview ? 1 : wbClamp((t - s0) / (s1 - s0));
+    if (p <= 0) return;
+
+    const itemColor = elItem.color || accent;
+    const unifiedStyleMode = (typeof state !== 'undefined' && state.wbUnifiedVisualStyle) ? state.wbUnifiedVisualStyle : 'auto';
+    const allowMixedIcon = unifiedStyleMode === 'mixed' ? elItem.iconName : null;
+    if (elItem.kind === 'ai_svg') {
+      setTip(IllustrationEngineV3.drawAiSvg(ctx, elItem.svgMarkup, { x: elItem.x, y: elItem.y, w: elItem.w, h: elItem.h }, p, ink, itemColor));
+    } else if (elItem.kind === 'illustration' || elItem.kind === 'character') {
+      const box = { x: elItem.x, y: elItem.y, w: elItem.w, h: elItem.h - (elItem.label ? 46 : 0) };
+      if (idx === 0 || elItem.id === 'hero' || elItem.id === 'env_main') {
+        if (scene.tracedStrokes && scene.tracedStrokes.length) {
+          setTip(SketchTracerEngine.drawTracedSketch(ctx, scene, box, p, ink));
+        } else {
+          setTip(IllustrationEngineV3.drawProcedural(ctx, elItem.shape || 'lightbulb_idea', box, p, ink, itemColor, (scene.seed || 1) + idx, allowMixedIcon, false));
+        }
+      } else {
+        setTip(IllustrationEngineV3.drawProcedural(ctx, elItem.shape || 'lightbulb_idea', box, p, ink, itemColor, (scene.seed || 1) + idx, allowMixedIcon, false));
+      }
+      if (elItem.label && p > 0.55) {
+        setTip(WB3_drawLabelText(ctx, elItem.label, elItem.x + elItem.w / 2, elItem.y + elItem.h - 18, elItem.w, 36, textInk, isPreview ? 1 : wbClamp((p - 0.55) / 0.45)));
+      }
+    } else if (elItem.kind === 'chart') {
+      setTip(IllustrationEngineV3.drawProcedural(ctx, elItem.shape || 'bar_chart', { x: elItem.x, y: elItem.y, w: elItem.w, h: elItem.h }, p, ink, itemColor, (scene.seed || 1) + idx, null, false));
+    } else if (elItem.kind === 'node') {
+      const rPts = [
+        { x: elItem.x + 8, y: elItem.y + 2 }, { x: elItem.x + elItem.w - 8, y: elItem.y - 1 },
+        { x: elItem.x + elItem.w + 1, y: elItem.y + elItem.h - 8 }, { x: elItem.x + 6, y: elItem.y + elItem.h + 1 },
+        { x: elItem.x - 1, y: elItem.y + 8 }, { x: elItem.x + 8, y: elItem.y + 2 }
+      ];
+      ctx.save();
+      ctx.fillStyle = thS.dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,252,245,0.85)';
+      ctx.globalAlpha = Math.min(1, p * 2);
+      ctx.beginPath(); ctx.roundRect(elItem.x, elItem.y, elItem.w, elItem.h, 10); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = itemColor; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      setTip(WB3_strokePolyWithAngle(ctx, rPts, isPreview ? 1 : wbClamp(p / 0.55)));
+      ctx.restore();
+      if (elItem.label && p > 0.45) {
+        setTip(WB3_drawLabelText(ctx, elItem.label, elItem.x + elItem.w / 2, elItem.y + elItem.h / 2, elItem.w - 16, 36, textInk, isPreview ? 1 : wbClamp((p - 0.45) / 0.55)));
+      }
+    } else if (elItem.kind === 'badge') {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, p * 1.4);
+      ctx.fillStyle = itemColor;
+      ctx.beginPath(); ctx.roundRect(elItem.x, elItem.y, elItem.w * p, elItem.h, 12); ctx.fill();
+      if (p > 0.35 && elItem.label) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 24px "Patrick Hand", "Cairo", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(elItem.label, elItem.x + elItem.w / 2, elItem.y + elItem.h / 2, elItem.w - 14);
+      }
+      ctx.restore();
+    } else if (elItem.kind === 'label') {
+      setTip(WB3_drawLabelText(ctx, elItem.label, elItem.x + elItem.w / 2, elItem.y + elItem.h / 2, elItem.w, 44, textInk, p));
+    } else if (elItem.kind === 'arrow') {
+      const pts = [
+        { x: elItem.x, y: elItem.y },
+        { x: (elItem.x + elItem.x2) / 2, y: (elItem.y + elItem.y2) / 2 - 14 },
+        { x: elItem.x2, y: elItem.y2 }
+      ];
+      ctx.save();
+      ctx.strokeStyle = itemColor; ctx.lineWidth = 3.8; ctx.lineCap = 'round';
+      setTip(WB3_strokePolyWithAngle(ctx, pts, isPreview ? 1 : wbClamp(p / 0.82)));
+      if (p > 0.78) {
+        const ang = Math.atan2(elItem.y2 - (elItem.y + elItem.y2) / 2 + 14, elItem.x2 - (elItem.x + elItem.x2) / 2);
+        const head = [
+          { x: elItem.x2 - 15 * Math.cos(ang - 0.5), y: elItem.y2 - 15 * Math.sin(ang - 0.5) },
+          { x: elItem.x2, y: elItem.y2 },
+          { x: elItem.x2 - 15 * Math.cos(ang + 0.5), y: elItem.y2 - 15 * Math.sin(ang + 0.5) }
+        ];
+        setTip(WB3_strokePolyWithAngle(ctx, head, isPreview ? 1 : wbClamp((p - 0.78) / 0.22)));
+      }
+      ctx.restore();
+    } else if (elItem.kind === 'connector' || elItem.kind === 'divider') {
+      ctx.save();
+      ctx.strokeStyle = itemColor; ctx.lineWidth = elItem.kind === 'divider' ? 2.5 : 2.6;
+      if (elItem.kind === 'divider') ctx.setLineDash([10, 8]);
+      setTip(WB3_strokePolyWithAngle(ctx, [{ x: elItem.x, y: elItem.y }, { x: elItem.x2, y: elItem.y2 }], p));
+      ctx.restore();
+    }
+  });
+  return liveTip;
+}
+
+function WB3_renderScenePlan(ctx, scene, t, opts = {}) {
+  const plan = scene.v3Plan;
+  if (!plan || !Array.isArray(plan.elements) || !plan.elements.length) return false;
+  const board = WB.boards[scene.board];
+  const S = WB.S || 1;
+  const W = WB.W || 1280, H = WB.H || 720;
+  const thS = getBoardTheme();
+  const isCine = board?.visualStyle === 'cinematic';
+  const ink = (thS.dark || isCine) ? '#F8FAFC' : (state.wbMarkerColor || '#2C221E');
+  const textInk = (thS.dark || isCine) ? '#F8FAFC' : thS.ink;
+  const accent = scene.accent || '#C26D2D';
+
+  if (typeof ctx.reset === 'function') {
+    ctx.reset();
+  } else {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  }
+  drawWhiteboardBackground(ctx, W, H, board);
+
+  const unified = state.wbUnifiedBoard !== false && board && Array.isArray(board.scenes) && board.scenes.length > 1;
+  // True Multi-Scene Board Accumulation (2x2 or 1x2 quadrants on ONE board)
+  // Camera zooms into the active quadrant while drawing, then pulls back to show the full board!
+  const zoneFor = (order, count) => {
+    const cols = 2;
+    const rows = count <= 2 ? 1 : 2;
+    const col = order % cols;
+    const row = Math.floor(order / cols);
+    const padX = 24, topY = 112, botY = 20;
+    const cellW = (W - padX * 2) / cols;
+    const cellH = (H - topY - botY) / rows;
+    const scale = Math.min((cellW - 14) / W, (cellH - 12) / H);
+    return { x: padX + col * cellW, y: topY + row * cellH, w: cellW, h: cellH, scale };
+  };
+
+  ctx.save();
+  ctx.scale(S, S);
+
+  let liveTip = null;
+  if (unified) {
+    const zCur = zoneFor(scene.order, board.scenes.length);
+    let camZoom = 1;
+    let fx = W * 0.5, fy = H * 0.5;
+    if (state.wbCam !== false && opts.hand && t < 0.98) {
+      // Smooth zoom-in during drawing (0.04..0.86), smooth pull-back to full board (0.86..0.98)
+      const zoomIn = wbClamp(t / 0.08);
+      const zoomOut = t > 0.86 ? wbClamp((0.98 - t) / 0.12) : 1;
+      const env = Math.min(zoomIn, zoomOut);
+      const targetZoom = Math.min(1.65, 0.90 / Math.max(0.35, zCur.scale));
+      camZoom = 1 + (targetZoom - 1) * env;
+      fx = Math.max(W * 0.24, Math.min(W * 0.76, zCur.x + zCur.w / 2));
+      fy = Math.max(H * 0.26, Math.min(H * 0.76, zCur.y + zCur.h / 2));
+    }
+
+    ctx.save();
+    // Clip board content cleanly below the top board title & underline (y=108)
+    ctx.beginPath();
+    ctx.rect(0, 108, W, H - 108);
+    ctx.clip();
+    if (camZoom > 1.01) {
+      ctx.translate(W * 0.5, H * 0.52);
+      ctx.scale(camZoom, camZoom);
+      ctx.translate(-fx, -fy);
+    }
+
+    // Draw ALL previous scenes on this board so the board fills up progressively!
+    for (let k = 0; k < scene.order; k++) {
+      const prevSc = state.wbScenes[board.scenes[k]];
+      if (!prevSc || !prevSc.v3Plan) continue;
+      const z = zoneFor(k, board.scenes.length);
+      ctx.save();
+      ctx.globalAlpha = 0.88;
+      ctx.translate(z.x + (z.w - W * z.scale) / 2, z.y + (z.h - H * z.scale) / 2);
+      ctx.scale(z.scale, z.scale);
+      WB3_drawPlanElements(ctx, prevSc.v3Plan, prevSc, 1, W, H, ink, textInk, prevSc.accent || accent, thS, true);
+      ctx.restore();
+
+      // Subtle quadrant separator / arrow along the border (never crossing text)
+      const zNext = zoneFor(k + 1, board.scenes.length);
+      const sameRow = Math.abs(z.y - zNext.y) < 20;
+      const sx = sameRow ? (z.x + z.w - 10) : (z.x + z.w * 0.5);
+      const sy = sameRow ? (z.y + z.h * 0.5) : (z.y + z.h - 8);
+      const ex = sameRow ? (zNext.x + 10) : (zNext.x + zNext.w * 0.5);
+      const ey = sameRow ? (zNext.y + zNext.h * 0.5) : (zNext.y + 8);
+      ctx.save();
+      ctx.strokeStyle = accent; ctx.lineWidth = 2.4; ctx.setLineDash([6, 5]); ctx.globalAlpha = 0.65;
+      WB3_strokePolyWithAngle(ctx, [{ x: sx, y: sy }, { x: ex, y: ey }], k === scene.order - 1 ? wbClamp(t / 0.14) : 1, { sketch: false });
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(zCur.x + (zCur.w - W * zCur.scale) / 2, zCur.y + (zCur.h - H * zCur.scale) / 2);
+    ctx.scale(zCur.scale, zCur.scale);
+    liveTip = WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, thS, false);
+    ctx.restore();
+    ctx.restore();
+  } else {
+    if (state.wbCam !== false && opts.hand && plan.cameraBeats?.length && t > 0.02 && t < 0.96) {
+      const activeBeat = plan.cameraBeats.find(b => t >= b.tStart && t <= b.tEnd) || plan.cameraBeats[plan.cameraBeats.length - 1];
+      if (activeBeat) {
+        const z = 1 + (activeBeat.zoom - 1) * Math.sin(Math.PI * wbClamp(t));
+        const fx = Math.max(W * 0.22, Math.min(W * 0.78, activeBeat.cx));
+        const fy = Math.max(H * 0.22, Math.min(H * 0.78, activeBeat.cy));
+        ctx.translate(fx, fy); ctx.scale(z, z); ctx.translate(-fx, -fy);
+      }
+    }
+    liveTip = WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, thS, false);
+  }
+
+  // Always draw board title cleanly in screen space (never clipped!)
+  if (board && board.title && (unified || scene.order === 0)) {
+    drawBoardTitle(ctx, board, unified && scene.order > 0 ? 1 : wbClamp(t / 0.18));
+  }
+
+  ctx.restore();
+  if (state.wbShowSubs) { ctx.save(); ctx.scale(S, S); drawSubtitleBar(ctx, scene, t); ctx.restore(); }
+  const live = opts.hand && t < 0.985 ? liveTip : null;
+  if (opts.hand && state.wbShowHand !== false) WB3_drawHandWithAngle(ctx, live);
+  if (typeof SFX !== 'undefined' && SFX.pen) SFX.pen(live);
+  return true;
+}
+
+function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
+  if (!text || p <= 0) return null;
+  const arabic = /[\u0600-\u06FF]/.test(text);
+  const family = arabic ? '"Cairo", "Noto Naskh Arabic", sans-serif' : '"Patrick Hand", "Inter", sans-serif';
+  let size = baseSize;
+  ctx.save();
+  ctx.font = `bold ${size}px ${family}`;
+  while (ctx.measureText(text).width > Math.max(80, maxW - 16) && size > 22) {
+    size -= 1;
+    ctx.font = `bold ${size}px ${family}`;
+  }
+  const w = Math.min(maxW, ctx.measureText(text).width);
+  ctx.direction = arabic ? 'rtl' : 'ltr';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  if (arabic) {
+    ctx.rect(cx + w / 2 - (w + 12) * p, cy - size, (w + 12) * p, size * 2);
+  } else {
+    ctx.rect(cx - w / 2 - 6, cy - size, (w + 12) * p, size * 2);
+  }
+  ctx.clip();
+  ctx.fillText(text, cx, cy, maxW);
+  ctx.restore();
+  const tipLocalX = arabic ? (cx + w / 2 - w * p) : (cx - w / 2 + w * p);
+  const dp = ctx.getTransform().transformPoint({ x: tipLocalX, y: cy + size * 0.15 });
+  return { x: dp.x, y: dp.y, angle: 0, drawing: p < 0.995 };
+}
+
+
+      // ==================== V3.0 FULL AI INTEGRATION LAYER ====================
+      state.wbV3Mode = true;
+      state.wbAspectRatio = '16:9';
+      state.wbUnifiedVisualStyle = 'auto';
+      state.wbConciseText = true;
+
+      function WB3_applyAspectRatio(ratio) {
+        const cfg = WB3_ASPECT_RATIOS[ratio] || WB3_ASPECT_RATIOS['16:9'];
+        state.wbAspectRatio = ratio;
+        WB.W = cfg.w;
+        WB.H = cfg.h;
+        WB.bgCacheKey = null;
+        WB.boards.forEach(b => { b._cacheKey = null; });
+        if (el.wbCanvas) {
+          el.wbCanvas.width = Math.round(cfg.w * (WB.S || 1));
+          el.wbCanvas.height = Math.round(cfg.h * (WB.S || 1));
+          el.wbCanvas.style.aspectRatio = ratio.replace(':', ' / ');
+        }
+        if (state.wbScenes.length) {
+          WB3_rebuildAllPlans();
+          previewSceneInstant(state.wbCurrentSceneIdx || 0);
+        }
+      }
+
+      function WB3_rebuildAllPlans() {
+        let prevT = '';
+        state.wbScenes.forEach((sc, idx) => {
+          sc.v3Plan = ArtDirectorV3.buildScenePlan(sc, idx, state.wbScenes.length, prevT, WB.W || 1280, WB.H || 720);
+          prevT = sc.v3Plan.sceneType;
+        });
+        WB3_updateInspector();
+      }
+
+      function WB3_updateInspector() {
+        const sc = state.wbScenes[state.wbCurrentSceneIdx];
+        const typeSel = document.getElementById('wb3-scene-type-select');
+        const ideaEl = document.getElementById('wb3-main-idea');
+        const msgEl = document.getElementById('wb3-viewer-msg');
+        const qcBadge = document.getElementById('wb3-qc-badge');
+        if (!sc || !sc.v3Plan) {
+          if (ideaEl) ideaEl.textContent = 'أنشئ المشاهد أو شغّل المخرج الذكي لعرض الخطة.';
+          if (msgEl) msgEl.textContent = '—';
+          return;
+        }
+        if (typeSel) typeSel.value = sc.v3Plan.sceneType;
+        if (ideaEl) ideaEl.textContent = sc.v3Plan.mainIdea || '—';
+        if (msgEl) msgEl.textContent = sc.v3Plan.viewerMessage || '—';
+        if (qcBadge && sc.v3Plan.quality) {
+          const q = sc.v3Plan.quality;
+          const aiTag = sc.v3Plan.isAiGenerated ? 'AI SVG · ' : '';
+          qcBadge.textContent = q.ok ? `${aiTag}جودة التكوين: ${q.score}% (بدون تداخل)` : `${aiTag}تنبيه: ${q.collisions} تداخل`;
+          qcBadge.className = q.ok
+            ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800'
+            : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800';
+        }
+        if (typeof window._wb3RenderRepoAlts === 'function') {
+          const matches = sc.repoMatches?.length ? sc.repoMatches : (GitHubSceneRepo.items.length ? GitHubSceneRepo.search(sc.bullets?.join(' ') || sc.text || '', 6) : []);
+          window._wb3RenderRepoAlts(matches);
+        }
+      }
+
+      // Override runGeminiSceneDirector with Full AI Storyboard + Custom SVG Generator
+      runGeminiSceneDirector = async function() {
+        refreshDocumentState();
+        const rawText = (state.rawText || el.textInput?.value || '').trim();
+        if (!rawText) { showToast('أدخل نصاً أو استورد ملف PDF أولاً.', 'warning'); return; }
+        const keyEl = document.getElementById('wb-gemini-key');
+        const modelEl = document.getElementById('wb-gemini-model');
+        const btn = document.getElementById('wb-btn-gemini-director');
+        const status = document.getElementById('wb-gemini-status');
+        const apiKey = (keyEl?.value || '').trim();
+        if (!apiKey) { showToast('أدخل مفتاح Gemini API أولاً لتشغيل الإخراج الكامل بالذكاء الاصطناعي.', 'warning'); return; }
+        const saveChk = document.getElementById('wb3-save-api-key');
+        try {
+          if (saveChk && saveChk.checked) localStorage.setItem('p2a_gemini_key', apiKey);
+          else localStorage.removeItem('p2a_gemini_key');
+        } catch (e) {}
+
+        const customModelEl = document.getElementById('wb-gemini-custom-model'); const model = (customModelEl?.value || '').trim() || modelEl?.value || 'gemini-2.5-flash';
+        if (btn) { btn.disabled = true; btn.textContent = 'جاري الإخراج الكامل بالذكاء الاصطناعي...'; }
+        if (status) status.textContent = 'يقوم الذكاء الاصطناعي بتحليل النص وتقسيم المشاهد ورسم SVG مخصص لكل مشهد...';
+
+        try {
+          await Promise.all([loadIconPack(), ensureFonts()]);
+          const aiRes = await AIDirectorV3.generateFullStoryboard(rawText, apiKey, model, (msg) => {
+            if (status) status.textContent = msg;
+          });
+
+          state.wbDocGenre = dataGenreSafe(aiRes.genre, 'educational');
+          const scenes = aiRes.scenes.map((as, idx) => {
+            const rng = wbRng(wbHash(as.narrationText) + idx);
+            const shortIdea = WB3_limitWords(as.mainIdea || '', 4);
+            const shortLabels = (as.labels || []).slice(0, 2).map(l => WB3_limitWords(l, 3)).filter(Boolean);
+            return {
+              i: idx,
+              title: shortIdea,
+              heading: shortIdea,
+              text: as.narrationText,
+              bullets: [shortIdea, ...shortLabels].filter(Boolean),
+              role: as.sceneType,
+              genre: state.wbDocGenre,
+              aiSvgMarkup: as.svgMarkup || '',
+              repoSvgPath: as.repoSvgPath || '',
+              repoMatches: as.repoMatches || [],
+              aiSearchQueries: as.searchQueries || [],
+              aiTimedLabels: as.timedLabels || [],
+              aiCameraBeats: as.cameraBeats || [],
+              aiSceneType: as.sceneType,
+              aiMainIdea: as.mainIdea,
+              narrationBeat: as.viewerMessage,
+              visualPrompt: as.visualComposition,
+              whiteboardActions: [],
+              board: 0,
+              order: 0,
+              seed: wbHash(as.narrationText) + idx * 31,
+              accent: ACCENTS[idx % ACCENTS.length],
+              flip: rng() < 0.5,
+              deco: 0
+            };
+          });
+
+          planBoards(scenes, state.wbDocGenre);
+          state.wbScenes = scenes;
+          state.wbCurrentSceneIdx = 0;
+          WB3_rebuildAllPlans();
+          renderScenesList();
+          syncSceneEditorInputs();
+          previewSceneInstant(0);
+
+          if (status) status.textContent = GitHubSceneRepo.items.length > 0
+            ? `اكتمل الربط الدلالي: ${scenes.length} مشهداً متطابقاً مع مكتبة SVG الموحدة (${GitHubSceneRepo.items.length} رسمة).`
+            : `اكتمل الإخراج الكامل بالذكاء الاصطناعي: ${scenes.length} مشهداً برسومات SVG مخصصة.`;
+          showToast(`تم توليد ${scenes.length} مشهداً احترافياً بالذكاء الاصطناعي!`, 'success');
+        } catch (err) {
+          if (status) status.textContent = `تعذر الإخراج الذكي: ${err.message}`;
+          showToast(`خطأ في Gemini API: ${err.message}`, 'error');
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = 'إخراج كامل بالذكاء الاصطناعي (AI Director)'; }
+        }
+      };
+
+      const _v46_buildScenes = buildWhiteboardScenesFromText;
+      buildWhiteboardScenesFromText = async function() {
+        await _v46_buildScenes();
+        WB3_rebuildAllPlans();
+        previewSceneInstant(state.wbCurrentSceneIdx || 0);
+      };
+
+      const _v46_renderFrame = renderWhiteboardFrame;
+      renderWhiteboardFrame = function(scene, t, opts = {}) {
+        const board = scene ? WB.boards[scene.board] : null;
+        if (board && (board.visualStyle === 'storytelling' || resolveStudioMode() === 'story' || scene.aiImg)) {
+          return _v46_renderFrame(scene, t, opts);
+        }
+        if (scene && Array.isArray(scene.whiteboardActions) && scene.whiteboardActions.length && !scene.aiSvgMarkup) {
+          return _v46_renderFrame(scene, t, opts);
+        }
+        if (state.wbV3Mode !== false && scene && scene.v3Plan) {
+          const ctx = el.wbCanvas.getContext('2d');
+          if (WB3_renderScenePlan(ctx, scene, t, opts)) return;
+        }
+        return _v46_renderFrame(scene, t, opts);
+      };
+
+      drawHandNear = WB3_drawHandWithAngle;
+
+      const _v46_syncEditor = syncSceneEditorInputs;
+      syncSceneEditorInputs = function() {
+        _v46_syncEditor();
+        WB3_updateInspector();
+      };
+
+      (function initWb3Ui() {
+        try {
+          // Upgrade Gemini panel to Full AI Director
+          const gPanel = document.getElementById('wb-gemini-panel');
+          const gModel = document.getElementById('wb-gemini-model');
+          const gBtn = document.getElementById('wb-btn-gemini-director');
+          const gKey = document.getElementById('wb-gemini-key');
+          if (gModel) {
+            gModel.innerHTML = '<option value="gemini-2.5-flash">Gemini 3.8 Flash (افتراضي)</option><option value="gemini-3.5-flash">Gemini 3.5 Flash</option><option value="gemini-3.5-pro">Gemini 3.5 Pro</option><option value="gemini-2.5-flash">Gemini 2.5 Flash</option><option value="gemini-2.5-pro">Gemini 2.5 Pro</option>';
+            gModel.value = state.wbGeminiModel || 'gemini-2.5-flash';
+            if (!document.getElementById('wb-gemini-custom-model')) {
+              const cm = document.createElement('input');
+              cm.id = 'wb-gemini-custom-model';
+              cm.type = 'text';
+              cm.placeholder = 'أو اكتب اسم نموذج مخصص...';
+              cm.className = 'rounded-lg border border-indigo-200 bg-white px-2 py-1.5 text-xs w-44 font-en';
+              cm.dir = 'ltr';
+              gModel.after(cm);
+            }
+          }
+          if (gBtn) {
+            gBtn.textContent = 'إخراج كامل بالذكاء الاصطناعي (AI Director)';
+            gBtn.className = 'rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-bold text-white hover:from-indigo-700 hover:to-violet-700 shadow-sm';
+          }
+          if (gKey) {
+            try { const saved = localStorage.getItem('p2a_gemini_key'); if (saved) gKey.value = saved; } catch (e) {}
+            const saveWrap = document.createElement('label');
+            saveWrap.className = 'flex items-center gap-1.5 text-[11px] text-indigo-900 font-bold';
+            saveWrap.innerHTML = '<input id="wb3-save-api-key" type="checkbox" checked class="accent-indigo-600" /><span>حفظ المفتاح محلياً</span>';
+            gPanel?.appendChild(saveWrap);
+          }
+
+          const markerSel = el.wbMarkerColor;
+          if (markerSel && markerSel.parentElement) {
+            const arSel = document.createElement('select');
+            arSel.id = 'wb3-aspect-ratio';
+            arSel.className = markerSel.className;
+            arSel.innerHTML = Object.entries(WB3_ASPECT_RATIOS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+            arSel.value = '16:9';
+            arSel.addEventListener('change', (e) => WB3_applyAspectRatio(e.target.value));
+            markerSel.after(arSel);
+
+            const unifiedLab = document.createElement('label');
+            unifiedLab.className = el.wbOptHand.closest('label').className;
+            unifiedLab.innerHTML = '<input id="wb-unified-toggle" type="checkbox" checked class="w-3.5 h-3.5 accent-[#C26D2D]" /><span>لوحة مترابطة + كاميرا</span>';
+            unifiedLab.querySelector('input').addEventListener('change', (e) => {
+              state.wbUnifiedBoard = e.target.checked;
+              if (state.wbScenes[state.wbCurrentSceneIdx]) previewSceneInstant(state.wbCurrentSceneIdx);
+            });
+            arSel.after(unifiedLab);
+
+            const v3Lab = document.createElement('label');
+            v3Lab.className = el.wbOptHand.closest('label').className;
+            v3Lab.innerHTML = '<input id="wb3-mode-toggle" type="checkbox" checked class="w-3.5 h-3.5 accent-[#C26D2D]" /><span>محرك v3.0 الدلالي</span>';
+            v3Lab.querySelector('input').addEventListener('change', (e) => {
+              state.wbV3Mode = e.target.checked;
+              if (state.wbScenes[state.wbCurrentSceneIdx]) previewSceneInstant(state.wbCurrentSceneIdx);
+            });
+            arSel.after(v3Lab);
+
+            const conciseLab = document.createElement('label');
+            conciseLab.className = el.wbOptHand.closest('label').className;
+            conciseLab.innerHTML = '<input id="wb3-concise-text-toggle" type="checkbox" checked class="w-3.5 h-3.5 accent-[#C26D2D]" /><span>نص اللوح مختصر (2-4 كلمات)</span>';
+            conciseLab.querySelector('input').addEventListener('change', (e) => {
+              state.wbConciseText = e.target.checked;
+              WB3_rebuildAllPlans();
+              if (state.wbScenes[state.wbCurrentSceneIdx]) previewSceneInstant(state.wbCurrentSceneIdx);
+            });
+            v3Lab.after(conciseLab);
+
+            const styleSel = document.createElement('select');
+            styleSel.id = 'wb3-visual-style-select';
+            styleSel.className = markerSel.className;
+            styleSel.innerHTML = '<option value="auto">أسلوب موحد: مكتبة SVG / سكتش متجانس</option><option value="vector_only">أسلوب موحد: سكتش متجهي نظيف فقط</option><option value="mixed">أسلوب حر (مختلط)</option>';
+            styleSel.value = state.wbUnifiedVisualStyle || 'auto';
+            styleSel.addEventListener('change', (e) => {
+              state.wbUnifiedVisualStyle = e.target.value;
+              WB3_rebuildAllPlans();
+              if (state.wbScenes[state.wbCurrentSceneIdx]) previewSceneInstant(state.wbCurrentSceneIdx);
+            });
+            conciseLab.after(styleSel);
+          }
+
+          // Live Audio Sync Readiness Badge near Export button
+          const expBtn = document.getElementById('wb-btn-export-video');
+          if (expBtn && !document.getElementById('wb3-audio-sync-badge')) {
+            const syncBadge = document.createElement('div');
+            syncBadge.id = 'wb3-audio-sync-badge';
+            syncBadge.className = 'w-full mt-2 px-3 py-1.5 rounded-lg border text-[11px] font-bold flex flex-wrap items-center justify-between gap-2';
+            expBtn.parentElement.parentElement.after(syncBadge);
+            window.WB3_updateAudioSyncBadge = function() {
+              const b = document.getElementById('wb3-audio-sync-badge');
+              if (!b) return;
+              if (state.wbNarrationBuffer) {
+                const dur = state.wbNarrationBuffer.duration || state.wbNarrationDuration || 0;
+                b.className = 'w-full mt-2 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-900 text-[11px] font-bold flex flex-wrap items-center justify-between gap-2';
+                b.innerHTML = `<span>✓ الصوت جاهز للمزامنة والتصدير (ملف مرفوع: ${dur.toFixed(1)} ثانية)</span><span class="text-[10px] font-normal text-emerald-700">سيُقسَّم زمن المشاهد تلقائياً على طول التسجيل.</span>`;
+              } else if (state.engine === 'ai' && !state.kokoroFailed) {
+                b.className = 'w-full mt-2 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-900 text-[11px] font-bold flex flex-wrap items-center justify-between gap-2';
+                b.innerHTML = '<span>✓ الصوت جاهز للمزامنة والتصدير (محرك Kokoro AI)</span><span class="text-[10px] font-normal text-emerald-700">سيتم توليد الصوت ودمجه داخل ملف الفيديو.</span>';
+              } else if (state.wbCaptureTabAudio) {
+                b.className = 'w-full mt-2 px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-900 text-[11px] font-bold flex flex-wrap items-center justify-between gap-2';
+                b.innerHTML = '<span>● تسجيل صوت التبويب مفعّل للتصدير</span><span class="text-[10px] font-normal text-sky-700">تأكد من السماح بمشاركة الصوت عند بدء التصدير.</span>';
+              } else {
+                b.className = 'w-full mt-2 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-950 text-[11px] font-bold flex flex-wrap items-center justify-between gap-2';
+                b.innerHTML = '<span>⚠ صوت المتصفح الفوري لا يُسجَّل داخل الفيديو المصدَّر</span><span class="text-[10px] font-normal text-amber-800">للحصول على فيديو ناطق متزامن: فعّل صوت Kokoro AI أو ارفع ملف MP3 / WAV.</span>';
+              }
+            };
+            window.WB3_updateAudioSyncBadge();
+            setInterval(window.WB3_updateAudioSyncBadge, 2500);
+          }
+
+          const host = el.wbSceneTitleInput?.closest('section, div.rounded-2xl');
+          if (host && !document.getElementById('wb3-inspector-panel')) {
+            const panel = document.createElement('div');
+            panel.id = 'wb3-inspector-panel';
+            panel.className = 'mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-2';
+            panel.innerHTML = `
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-emerald-950">مخرج v3.0 الدلالي (AI + 12 نوع مشهد)</span>
+                <span id="wb3-qc-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">جاهز</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div>
+                  <label class="block text-[10px] text-emerald-900 font-bold mb-1">نوع المشهد البصري</label>
+                  <select id="wb3-scene-type-select" class="w-full rounded-lg border border-emerald-300 bg-white px-2 py-1.5 text-xs">
+                    ${WB3_SCENE_TYPES.map(t => `<option value="${t}">${WB3_SCENE_TYPE_LABELS[t] || t}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[10px] text-emerald-900 font-bold mb-1">الفكرة الرئيسية</label>
+                  <div id="wb3-main-idea" class="rounded-lg border border-emerald-200 bg-white px-2 py-1.5 text-xs text-[#2C221E] truncate">—</div>
+                </div>
+              </div>
+              <div class="text-[11px] text-emerald-900">
+                <span class="font-bold">رسالة المشهد:</span> <span id="wb3-viewer-msg">—</span>
+              </div>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button id="wb3-btn-ai-sketch" type="button" class="rounded-lg bg-emerald-700 hover:bg-emerald-800 px-3 py-1.5 text-[11px] font-bold text-white">توليد رسومات سكتش بالذكاء الاصطناعي (Sketch → Vector)</button>
+                <label class="cursor-pointer rounded-lg border border-emerald-400 bg-white hover:bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-900">
+                  رفع رسمة سكتش لهذا المشهد
+                  <input id="wb3-upload-sketch" type="file" accept="image/*" class="hidden" />
+                </label>
+              </div>
+              <div class="mt-2 rounded-lg border border-sky-200 bg-sky-50/80 p-2.5 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-[11px] font-extrabold text-sky-950">مكتبة مشاهد GitHub SVG (20,000+ رسمة عبر catalog.json)</span>
+                  <span id="wb3-repo-status" class="text-[10px] font-bold text-sky-800">${GitHubSceneRepo.items.length ? `محمّل: ${GitHubSceneRepo.items.length} رسمة` : 'غير متصل'}</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <input id="wb3-gh-repo" type="text" dir="ltr" placeholder="رابط GitHub أو owner/repo" value="${GitHubSceneRepo.repo || 'balazser/undraw-svg-collection'}" class="flex-1 min-w-[170px] rounded-lg border border-sky-300 bg-white px-2 py-1 text-[11px] font-en" />
+                  <input id="wb3-gh-branch" type="text" dir="ltr" placeholder="main" value="${GitHubSceneRepo.branch || 'main'}" class="w-20 rounded-lg border border-sky-300 bg-white px-2 py-1 text-[11px] font-en" />
+                  <button id="wb3-btn-load-repo" type="button" class="rounded-lg bg-sky-700 hover:bg-sky-800 px-2.5 py-1 text-[11px] font-bold text-white">تحميل الفهرس</button>
+                  <button id="wb3-btn-apply-repo" type="button" class="rounded-lg bg-indigo-700 hover:bg-indigo-800 px-2.5 py-1 text-[11px] font-bold text-white">جلب رسومات كل المشاهد</button>
+                  <label class="cursor-pointer rounded-lg border border-sky-400 bg-white hover:bg-sky-100 px-2.5 py-1 text-[11px] font-bold text-sky-900">
+                    استيراد مجلد SVG محلي
+                    <input id="wb3-local-svg-folder" type="file" webkitdirectory directory multiple accept=".svg" class="hidden" />
+                  </label>
+                </div>
+                <div class="flex flex-wrap gap-1 items-center text-[10px]">
+                  <span class="text-sky-900 font-bold">مستودعات جاهزة:</span>
+                  <button type="button" data-gh-preset="balazser/undraw-svg-collection" class="wb3-gh-preset px-2 py-0.5 rounded bg-white border border-sky-200 hover:bg-sky-100 font-en">unDraw</button>
+                  <button type="button" data-gh-preset="Calinou/humaaans" class="wb3-gh-preset px-2 py-0.5 rounded bg-white border border-sky-200 hover:bg-sky-100 font-en">Humaaans</button>
+                  <button type="button" data-gh-preset="Hantuhan/peepstudio" class="wb3-gh-preset px-2 py-0.5 rounded bg-white border border-sky-200 hover:bg-sky-100 font-en">Open Peeps</button>
+                  <button type="button" data-gh-preset="NK2552003/Iconoodle" class="wb3-gh-preset px-2 py-0.5 rounded bg-white border border-sky-200 hover:bg-sky-100 font-en">Iconoodle</button>
+                </div>
+                <div class="flex flex-wrap gap-1.5 items-center">
+                  <input id="wb3-repo-search" type="text" dir="ltr" placeholder="بحث يدوي في المستودع لهذا المشهد (مثال: stressed desk)..." class="flex-1 min-w-[180px] rounded-lg border border-sky-200 bg-white px-2 py-1 text-[11px] font-en" />
+                  <button id="wb3-btn-repo-search" type="button" class="rounded-lg border border-sky-300 bg-white hover:bg-sky-100 px-2.5 py-1 text-[11px] font-bold text-sky-900">بحث</button>
+                </div>
+                <div id="wb3-repo-alts" class="flex flex-wrap gap-1.5"></div>
+              </div>
+            `;
+            host.appendChild(panel);
+            panel.querySelector('#wb3-scene-type-select').addEventListener('change', (e) => {
+              const sc = state.wbScenes[state.wbCurrentSceneIdx];
+              if (!sc) return;
+              sc.v3TypeOverride = e.target.value;
+              sc.v3Plan = ArtDirectorV3.buildScenePlan(sc, state.wbCurrentSceneIdx, state.wbScenes.length, '', WB.W || 1280, WB.H || 720);
+              WB3_updateInspector();
+              previewSceneInstant(state.wbCurrentSceneIdx);
+            });
+            panel.querySelector('#wb3-btn-ai-sketch')?.addEventListener('click', async () => {
+              if (!state.wbScenes.length) { showToast('أنشئ المشاهد أولاً.', 'warning'); return; }
+              const btn = panel.querySelector('#wb3-btn-ai-sketch');
+              btn.disabled = true;
+              let ok = 0;
+              for (let i = 0; i < state.wbScenes.length; i++) {
+                btn.textContent = `جاري تحويل المشهد ${i + 1}/${state.wbScenes.length} إلى سكتش...`;
+                if (await SketchTracerEngine.generateAiSketchForScene(state.wbScenes[i])) ok++;
+              }
+              btn.disabled = false;
+              btn.textContent = 'توليد رسومات سكتش بالذكاء الاصطناعي (Sketch → Vector)';
+              previewSceneInstant(state.wbCurrentSceneIdx || 0);
+              showToast(ok > 0 ? `تم تحويل ${ok} مشهداً إلى رسومات يدوية مترابطة!` : 'تعذر الاتصال بخدمة الصور؛ يمكنك رفع رسمة سكتش يدوياً.', ok > 0 ? 'success' : 'warning');
+            });
+            panel.querySelector('#wb3-upload-sketch')?.addEventListener('change', (e) => {
+              const file = e.target.files?.[0];
+              const sc = state.wbScenes[state.wbCurrentSceneIdx];
+              if (!file || !sc) return;
+              const img = new Image();
+              img.onload = () => {
+                sc.tracedImage = img;
+                sc.tracedStrokes = SketchTracerEngine.traceImageToStrokes(img);
+                previewSceneInstant(state.wbCurrentSceneIdx);
+                showToast(`تم استخراج ${sc.tracedStrokes.length} مسار رسم يدوي من الصورة!`, 'success');
+              };
+              img.src = URL.createObjectURL(file);
+            });
+
+            const renderRepoAlts = (matches) => {
+              const box = panel.querySelector('#wb3-repo-alts');
+              if (!box) return;
+              box.innerHTML = '';
+              const sc = state.wbScenes[state.wbCurrentSceneIdx];
+              (matches || []).slice(0, 6).forEach((m) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const active = sc && sc.repoSvgPath === m.p;
+                btn.className = `px-2 py-1 rounded border text-[10px] font-en truncate max-w-[170px] ${active ? 'bg-sky-700 text-white border-sky-700' : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-100'}`;
+                btn.title = m.p;
+                btn.textContent = m.p.split('/').pop().replace(/\.svg$/i, '');
+                btn.addEventListener('click', async () => {
+                  if (!sc) return;
+                  const ok = await GitHubSceneRepo.applyToScene(sc, m.p);
+                  if (ok) {
+                    previewSceneInstant(state.wbCurrentSceneIdx);
+                    renderRepoAlts(matches);
+                    showToast(`تم تطبيق: ${m.p}`, 'success');
+                  }
+                });
+                box.appendChild(btn);
+              });
+            };
+            window._wb3RenderRepoAlts = renderRepoAlts;
+
+            panel.querySelector('#wb3-btn-load-repo')?.addEventListener('click', async () => {
+              const rInput = panel.querySelector('#wb3-gh-repo');
+              const bInput = panel.querySelector('#wb3-gh-branch');
+              const r = rInput?.value;
+              const b = bInput?.value || 'main';
+              const st = panel.querySelector('#wb3-repo-status');
+              const parsed = GitHubSceneRepo.saveSettings(r, b);
+              if (rInput && parsed.repo) rInput.value = parsed.repo;
+              if (bInput && parsed.branch) bInput.value = parsed.branch;
+              if (st) st.textContent = 'جاري تحميل فهرس الرسومات...';
+              try {
+                const count = await GitHubSceneRepo.loadCatalog(true);
+                if (bInput && GitHubSceneRepo.branch) bInput.value = GitHubSceneRepo.branch;
+                if (st) st.textContent = `محمّل: ${count} رسمة`;
+                showToast(`تم تحميل فهرس المستودع (${count} رسمة SVG)!`, 'success');
+              } catch (err) {
+                if (st) st.textContent = 'فشل تحميل الرسوم';
+                showToast(err.message, 'error');
+              }
+            });
+
+            panel.querySelector('#wb3-btn-apply-repo')?.addEventListener('click', async () => {
+              if (!state.wbScenes.length) { showToast('أنشئ المشاهد أولاً.', 'warning'); return; }
+              const r = panel.querySelector('#wb3-gh-repo')?.value;
+              const b = panel.querySelector('#wb3-gh-branch')?.value || 'main';
+              if (r) GitHubSceneRepo.saveSettings(r, b);
+              const btn = panel.querySelector('#wb3-btn-apply-repo');
+              btn.disabled = true;
+              try {
+                const ok = await GitHubSceneRepo.applyToAllScenes((cur, tot) => {
+                  btn.textContent = `جاري الجلب ${cur}/${tot}...`;
+                });
+                const st = panel.querySelector('#wb3-repo-status');
+                if (st && GitHubSceneRepo.items.length) st.textContent = `محمّل: ${GitHubSceneRepo.items.length} رسمة`;
+                previewSceneInstant(state.wbCurrentSceneIdx || 0);
+                WB3_updateInspector();
+                showToast(`تم جلب ورسم ${ok} مشهداً من المستودع!`, 'success');
+              } catch (err) {
+                showToast(err.message, 'error');
+              } finally {
+                btn.disabled = false;
+                btn.textContent = 'جلب رسومات كل المشاهد';
+              }
+            });
+
+            panel.querySelectorAll('.wb3-gh-preset').forEach((pBtn) => {
+              pBtn.addEventListener('click', () => {
+                const rInput = panel.querySelector('#wb3-gh-repo');
+                const bInput = panel.querySelector('#wb3-gh-branch');
+                if (rInput) rInput.value = pBtn.getAttribute('data-gh-preset') || '';
+                if (bInput) bInput.value = 'main';
+                panel.querySelector('#wb3-btn-load-repo')?.click();
+              });
+            });
+
+            panel.querySelector('#wb3-local-svg-folder')?.addEventListener('change', async (e) => {
+              const files = e.target.files;
+              if (!files || !files.length) return;
+              const st = panel.querySelector('#wb3-repo-status');
+              if (st) st.textContent = 'جاري قراءة ملفات SVG المحلية...';
+              const count = await GitHubSceneRepo.loadLocalFiles(files);
+              if (count > 0) {
+                if (st) st.textContent = `مجلد محلي: ${count} رسمة`;
+                showToast(`تم استيراد ${count} رسمة SVG من جهازك بنجاح!`, 'success');
+              } else {
+                if (st) st.textContent = 'لم يتم العثور على SVG';
+                showToast('المجلد المختار لا يحتوي على ملفات .svg صالحة.', 'warning');
+              }
+            });
+
+            panel.querySelector('#wb3-btn-repo-search')?.addEventListener('click', () => {
+              const q = panel.querySelector('#wb3-repo-search')?.value || '';
+              const matches = GitHubSceneRepo.search(q, 6);
+              const sc = state.wbScenes[state.wbCurrentSceneIdx];
+              if (sc) sc.repoMatches = matches;
+              renderRepoAlts(matches);
+              if (!matches.length) showToast('لا توجد نتائج مطابقة في الفهرس.', 'info');
+            });
+          }
+        } catch (err) {
+          console.warn('WB3 UI init:', err);
+        }
+      })();
+
+
+// Auto-select view from URL query (?mode=audio or ?mode=whiteboard)
+try {
+  const _p2aMode = new URLSearchParams(window.location.search).get('mode');
+  if (_p2aMode === 'audio' && typeof switchMainView === 'function') {
+    switchMainView('audio');
+  } else if (_p2aMode === 'whiteboard' && typeof switchMainView === 'function') {
+    switchMainView('whiteboard');
+  }
+} catch (_) {}

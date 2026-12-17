@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paper2Audio & Whiteboard Studio v46 Pro — استوديو السبورة البيضاء الاحترافي</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.6.347/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Patrick+Hand&family=Caveat:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./assets/css/styles.css" />
+</head>
+<body class="bg-[#FAF6F0] text-[#2C221E] min-h-screen flex flex-col">
+
+
+  <!-- URL Import Modal -->
+  <div id="url-import-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-[#FFFDF9] border border-[#E8DDD0] rounded-2xl max-w-md w-full p-5 shadow-xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-[#2C221E] flex items-center gap-2">
+          <i data-lucide="link" class="w-4 h-4 text-[#C26D2D]"></i>
+          <span>استيراد مقال أو قصة من رابط</span>
+        </h3>
+        <button id="btn-close-url-modal" type="button" class="text-[#786557] hover:text-[#2C221E] text-sm font-bold px-2 py-1 rounded-lg">✕</button>
+      </div>
+      <p class="text-xs text-[#786557]">أدخل رابط المقال أو القصة الإنجليزية (URL) ليتم استخراج النص تلقائياً:</p>
+      <input id="url-import-input" dir="ltr" type="url" placeholder="https://example.com/article" class="font-en w-full rounded-xl border border-[#E5D9CA] bg-[#FAF6F0] px-3 py-2 text-xs text-[#2C221E] outline-none focus:border-[#C26D2D]" />
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="btn-cancel-url-modal" type="button" class="px-3 py-1.5 rounded-xl bg-[#F3EBE1] hover:bg-[#E8DDD0] text-[#4A382B] text-xs font-bold transition">إلغاء</button>
+        <button id="btn-confirm-url-modal" type="button" class="px-4 py-1.5 rounded-xl bg-[#C26D2D] hover:bg-[#9A3412] text-white text-xs font-bold transition">جلب النص</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quality Control & QA Report Modal -->
+  <div id="wb-qc-modal" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-[#FFFDF9] border border-[#E8DDD0] rounded-2xl max-w-2xl w-full p-5 shadow-2xl space-y-3 max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-[#E8DDD0] pb-2.5">
+        <h3 id="wb-qc-modal-title" class="text-sm font-bold text-[#2C221E] flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+          <span>تقرير فحص الجودة قبل التصدير (Quality Control)</span>
+        </h3>
+        <button id="wb-qc-close" type="button" class="text-[#786557] hover:text-[#2C221E] text-sm font-bold px-2 py-1 rounded-lg">✕</button>
+      </div>
+      <div id="wb-qc-body" class="overflow-y-auto space-y-2 text-xs flex-1 pr-1"></div>
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#E8DDD0]">
+        <button id="wb-qc-cancel" type="button" class="px-3.5 py-1.5 rounded-xl bg-[#F3EBE1] hover:bg-[#E8DDD0] text-[#4A382B] text-xs font-bold transition">إغلاق</button>
+        <button id="wb-qc-proceed" type="button" class="hidden px-4 py-1.5 rounded-xl bg-[#2C1E16] hover:bg-[#4A3123] text-amber-200 text-xs font-bold transition">متابعة التصدير الآن</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 left-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Hidden Hand Image Asset (inlined to base64 for Canvas) -->
+  <img id="hand-pen-asset" src="./assets/hand-pen.png" alt="" class="hidden" />
+
+  <!-- Header -->
+  <header class="bg-[#FFFDF9]/95 backdrop-blur border-b border-[#E8DDD0] sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#C26D2D] to-[#9A3412] text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="clapperboard" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-bold text-[#2C221E]">Paper2Audio Studio <span class="text-xs font-en px-1.5 py-0.5 rounded bg-[#2C1E16] text-amber-300">v3.0 AI Pro</span></h1>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100/80 text-amber-900 border border-amber-200">TTS + Whiteboard Video</span>
+          </div>
+          <p class="text-xs text-[#786557] hidden sm:block">حوّل النصوص الإنجليزية وملفات PDF إلى صوت طبيعي، ملفات MP3، وفيديوهات سبورة بيضاء متزامنة</p>
+        </div>
+      </div>
+
+      <!-- Main Studio Mode Switcher -->
+      <div class="flex items-center gap-1.5 bg-[#F3EBE1] p-1 rounded-xl">
+        <button id="nav-audio-studio" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#FFFDF9] text-[#9A3412] shadow-sm transition flex items-center gap-1.5">
+          <i data-lucide="headphones" class="w-3.5 h-3.5"></i>
+          <span>استوديو الصوت و PDF</span>
+        </button>
+        <button id="nav-whiteboard-studio" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold text-[#6E5B4D] hover:text-[#2C221E] transition flex items-center gap-1.5">
+          <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
+          <span>استوديو الفيديو (سبورة + قصص)</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btn-sample-paper" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#F3EBE1] hover:bg-[#E8DDD0] text-[#4A382B] transition flex items-center gap-1.5">
+          <i data-lucide="file-text" class="w-3.5 h-3.5 text-[#B45309]"></i>
+          <span>ورقة بحثية</span>
+        </button>
+        <button id="btn-sample-story" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#F3EBE1] hover:bg-[#E8DDD0] text-[#4A382B] transition flex items-center gap-1.5">
+          <i data-lucide="book-open" class="w-3.5 h-3.5 text-[#B45309]"></i>
+          <span>مقال العادات الذرية</span>
+        </button>
+        <button id="btn-sample-novel" type="button" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-[#9A3412] transition flex items-center gap-1.5">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#B45309]"></i>
+          <span>قصة / رواية كرتونية</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== VIEW 1: AUDIO & PDF STUDIO ==================== -->
+  <main id="view-audio-studio" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- Left/Main Column: Input & Reader (7 cols on lg) -->
+    <section class="lg:col-span-7 flex flex-col gap-4">
+
+      <!-- PDF Upload & Input Bar -->
+      <div class="bg-[#FFFDF9] rounded-2xl border border-[#E8DDD0] p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-1 bg-[#F3EBE1] p-1 rounded-xl">
+            <button id="tab-editor" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#FFFDF9] text-[#9A3412] shadow-sm transition flex items-center gap-1.5">
+              <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+              <span>محرر النص</span>
+            </button>
+            <button id="tab-reader" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold text-[#6E5B4D] hover:text-[#2C221E] transition flex items-center gap-1.5">
+              <i data-lucide="book-open-check" class="w-3.5 h-3.5"></i>
+              <span>وضع القراءة المتزامن</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button id="btn-import-url" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition flex items-center gap-1" title="جلب نص مقال أو قصة من رابط">
+              <i data-lucide="link" class="w-3.5 h-3.5"></i>
+              <span>جلب من رابط</span>
+            </button>
+            <button id="btn-paste" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-[#9A3412] border border-amber-200/70 transition flex items-center gap-1" title="لصق من الحافظة">
+              <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
+              <span>لصق</span>
+            </button>
+            <button id="btn-copy" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#F3EBE1] hover:bg-[#E8DDD0] text-[#4A382B] transition flex items-center gap-1" title="نسخ النص">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>نسخ</span>
+            </button>
+            <button id="btn-clear" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200/60 transition flex items-center gap-1" title="مسح النص">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span>مسح</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Drag & Drop PDF / TXT Upload Zone -->
+        <div id="drop-zone" class="border-2 border-dashed border-[#DFD1C1] hover:border-[#C26D2D] bg-[#FAF6F0] rounded-xl p-3.5 mb-3 transition cursor-pointer flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-100 text-[#B45309] flex items-center justify-center shrink-0">
+              <i data-lucide="file-up" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <p class="text-xs sm:text-sm font-bold text-[#2C221E]">اسحب وأفلت ملف PDF أو TXT هنا، أو اضغط للاختيار</p>
+              <p id="pdf-status-text" class="text-[11px] text-[#786557]">يتم استخراج النص وتنظيفه محلياً داخل متصفحك بسرعة وأمان</p>
+            </div>
+          </div>
+          <label for="file-input" class="px-3.5 py-2 rounded-xl bg-[#C26D2D] hover:bg-[#9A3412] text-white text-xs font-bold cursor-pointer transition shrink-0 flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+            <span>رفع ملف PDF</span>
+          </label>
+          <input id="file-input" type="file" accept=".pdf,.txt,.md" class="hidden" />
+        </div>
+
+        <!-- Editor Panel -->
+        <div id="panel-editor">
+          <textarea
+            id="text-input"
+            dir="ltr"
+            rows="12"
+            placeholder="Paste or type your English text here, or upload a PDF document above..."
+            class="font-en w-full rounded-xl border border-[#E5D9CA] focus:border-[#C26D2D] focus:ring-2 focus:ring-amber-200/70 p-4 text-sm sm:text-base leading-relaxed text-[#2C221E] bg-[#FFFEFB] resize-y outline-none transition"
+          ></textarea>
+        </div>
+
+        <!-- Synchronized Reader View Panel -->
+        <div id="panel-reader" class="hidden">
+          <div class="flex items-center justify-between mb-2 px-1">
+            <span class="text-xs text-[#786557]">اضغط على أي جملة للبدء منها، أو أضف إشارة مرجعية</span>
+            <button id="btn-bookmark-current" type="button" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-[#9A3412] border border-amber-200 flex items-center gap-1 transition">
+              <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
+              <span>حفظ إشارة للجملة الحالية</span>
+            </button>
+          </div>
+          <div id="reader-content" dir="ltr" class="font-en rounded-xl border border-[#E5D9CA] bg-[#FFFEFB] p-4 sm:p-5 max-h-[340px] overflow-y-auto text-sm sm:text-base leading-8 text-[#2C221E] space-y-2">
+          </div>
+        </div>
+
+        <!-- Stats Footer -->
+        <div class="mt-3 pt-3 border-t border-[#F0E6D8] flex flex-wrap items-center justify-between gap-2 text-xs text-[#786557]">
+          <div class="flex items-center gap-3 flex-wrap">
+            <span class="flex items-center gap-1"><i data-lucide="type" class="w-3.5 h-3.5 text-[#A89585]"></i> <strong id="stat-words" class="text-[#2C221E]">0</strong> كلمة</span>
+            <span class="flex items-center gap-1"><i data-lucide="align-left" class="w-3.5 h-3.5 text-[#A89585]"></i> <strong id="stat-sentences" class="text-[#2C221E]">0</strong> جملة</span>
+            <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 text-[#A89585]"></i> المدة التقديرية: <strong id="stat-duration" class="text-[#2C221E]">0 ثانية</strong></span>
+          </div>
+          <button id="btn-go-whiteboard" type="button" class="text-xs font-bold text-[#9A3412] hover:text-[#7C2D12] bg-amber-50 hover:bg-amber-100 px-3 py-1.5 rounded-lg border border-amber-200 transition flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span>تحويل إلى فيديو سبورة بيضاء ←</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Paper2Audio Smart Processing & Sections -->
+      <div class="bg-[#FFFDF9] rounded-2xl border border-[#E8DDD0] p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-[#2C221E] flex items-center gap-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-[#C26D2D]"></i>
+            <span>مزايا Paper2Audio الذكية</span>
+          </h2>
+          <div class="flex items-center gap-1 bg-[#F3EBE1] p-1 rounded-xl">
+            <button id="mode-full" type="button" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-[#FFFDF9] text-[#9A3412] shadow-sm transition">النص الكامل</button>
+            <button id="mode-summary" type="button" class="px-2.5 py-1 rounded-lg text-xs font-bold text-[#6E5B4D] hover:text-[#2C221E] transition">ملخص سريع</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3">
+          <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-[#E8DDD0] hover:bg-[#FAF6F0] cursor-pointer transition">
+            <input id="opt-skip-citations" type="checkbox" checked class="w-4 h-4 accent-[#C26D2D] rounded" />
+            <div>
+              <p class="text-xs font-bold text-[#2C221E]">تخطي المراجع والاقتباسات</p>
+              <p class="text-[11px] text-[#786557]">حذف [1], (Author, 2024) وقسم References</p>
+            </div>
+          </label>
+          <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-[#E8DDD0] hover:bg-[#FAF6F0] cursor-pointer transition">
+            <input id="opt-skip-clutter" type="checkbox" checked class="w-4 h-4 accent-[#C26D2D] rounded" />
+            <div>
+              <p class="text-xs font-bold text-[#2C221E]">تنظيف أرقام الصفحات والروابط</p>
+              <p class="text-[11px] text-[#786557]">دمج الأسطر المقطوعة وإزالة URLs و Page #</p>
+            </div>
+          </label>
+        </div>
+
+        <div id="sections-wrapper" class="hidden pt-2 border-t border-[#F0E6D8]">
+          <p class="text-xs font-bold text-[#4A382B] mb-2 flex items-center gap-1.5">
+            <i data-lucide="list-tree" class="w-3.5 h-3.5 text-[#C26D2D]"></i>
+            <span>فهرس الأقسام / الصفحات (اضغط للانتقال):</span>
+          </p>
+          <div id="sections-list" dir="ltr" class="font-en flex flex-wrap gap-1.5 max-h-28 overflow-y-auto"></div>
+        </div>
+
+        <div id="bookmarks-wrapper" class="hidden pt-3 mt-2 border-t border-[#F0E6D8]">
+          <p class="text-xs font-bold text-[#4A382B] mb-2 flex items-center gap-1.5">
+            <i data-lucide="bookmark-check" class="w-3.5 h-3.5 text-[#D97706]"></i>
+            <span>الإشارات المرجعية المحفوظة:</span>
+          </p>
+          <div id="bookmarks-list" class="space-y-1.5 max-h-32 overflow-y-auto"></div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Right Column: Voices, Player & MP3 Export (5 cols on lg) -->
+    <aside class="lg:col-span-5 flex flex-col gap-4">
+
+      <div class="bg-[#FFFDF9] rounded-2xl border border-[#E8DDD0] p-4 shadow-sm">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-[#2C221E] flex items-center gap-2">
+            <i data-lucide="mic" class="w-4 h-4 text-[#C26D2D]"></i>
+            <span>اختيار الصوت الإنجليزي</span>
+          </h2>
+          <span id="engine-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">تشغيل فوري</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 bg-[#F3EBE1] p-1 rounded-xl mb-3">
+          <button id="engine-browser" type="button" class="py-2 px-2 rounded-lg text-xs font-bold bg-[#FFFDF9] text-[#9A3412] shadow-sm transition flex items-center justify-center gap-1.5">
+            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+            <span>أصوات المتصفح (فوري)</span>
+          </button>
+          <button id="engine-ai" type="button" class="py-2 px-2 rounded-lg text-xs font-bold text-[#6E5B4D] hover:text-[#2C221E] transition flex items-center justify-center gap-1.5">
+            <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+            <span>أصوات AI (Kokoro)</span>
+          </button>
+        </div>
+
+        <div id="browser-voice-box" class="space-y-2.5">
+          <div>
+            <label for="browser-voice-select" class="block text-xs font-semibold text-[#5C4B3E] mb-1">الأصوات الإنجليزية المتوفرة على جهازك:</label>
+            <div class="flex gap-2">
+              <select id="browser-voice-select" dir="ltr" class="font-en flex-1 rounded-xl border border-[#E5D9CA] bg-[#FFFEFB] px-3 py-2 text-xs font-medium text-[#2C221E] outline-none focus:border-[#C26D2D]"></select>
+              <button id="btn-preview-voice" type="button" class="px-3 py-2 rounded-xl bg-[#F3EBE1] hover:bg-[#E8DDD0] text-[#4A382B] text-xs font-bold transition flex items-center gap-1 shrink-0" title="معاينة الصوت">
+                <i data-lucide="volume-2" class="w-3.5 h-3.5 text-[#C26D2D]"></i>
+                <span>تجربة</span>
+              </button>
+            </div>
+          </div>
+          <p class="text-[11px] text-[#786557]">يدعم القراءة الفورية مع تظليل كل جملة، كما يمكنك التحويل إلى MP3 من البطاقة بالأسفل.</p>
+        </div>
+
+        <div id="ai-voice-box" class="hidden space-y-2.5">
+          <div>
+            <label class="block text-xs font-semibold text-[#5C4B3E] mb-1.5">أصوات استوديو طبيعية (Kokoro AI مع بديل تلقائي):</label>
+            <div id="ai-voices-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1"></div>
+          </div>
+          <div id="ai-model-status" class="text-[11px] bg-amber-50 text-amber-900 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-2">
+            <i data-lucide="info" class="w-3.5 h-3.5 text-[#B45309] shrink-0"></i>
+            <span>يعمل عبر نموذج Kokoro-82M محلياً، وفي حال تعذر التحميل ينتقل تلقائياً لأقرب صوت طبيعي في متصفحك.</span>
+          </div>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-[#F0E6D8] space-y-3">
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-semibold text-[#4A382B]">سرعة القراءة (Speed)</span>
+              <span id="speed-value" class="font-bold text-[#B45309] font-en">1.0x</span>
+            </div>
+            <input id="speed-range" type="range" min="0.6" max="2.0" step="0.1" value="1.0" class="w-full accent-[#C26D2D] cursor-pointer" />
+          </div>
+
+          <div id="pitch-control-box">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-semibold text-[#4A382B]">نبرة الصوت (Pitch)</span>
+              <span id="pitch-value" class="font-bold text-[#B45309] font-en">1.00</span>
+            </div>
+            <input id="pitch-range" type="range" min="0.7" max="1.3" step="0.05" value="1.0" class="w-full accent-[#C26D2D] cursor-pointer" />
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-gradient-to-br from-[#2C1E16] to-[#4A3123] text-white rounded-2xl p-5 shadow-md border border-[#5D3F2E]">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <p class="text-[11px] text-amber-300/90 font-semibold">مشغل الصوت التفاعلي</p>
+            <p id="player-status" class="text-sm font-bold text-[#FFFDF9] mt-0.5">جاهز للقراءة</p>
+          </div>
+          <span id="player-progress-label" dir="ltr" class="text-xs font-en font-semibold px-2.5 py-1 rounded-full bg-white/10 text-amber-200">1 / 0</span>
+        </div>
+
+        <div class="w-full h-2 bg-white/15 rounded-full overflow-hidden mb-4">
+          <div id="player-progress-bar" class="h-full bg-gradient-to-r from-amber-400 to-orange-400 w-0 transition-all duration-300"></div>
+        </div>
+
+        <div class="flex items-center justify-center gap-3">
+          <button id="btn-prev" type="button" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition" title="الجملة السابقة">
+            <i data-lucide="skip-forward" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-play-pause" type="button" class="w-14 h-14 rounded-full bg-gradient-to-br from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white shadow-lg shadow-amber-900/40 flex items-center justify-center transition transform active:scale-95" title="تشغيل / إيقاف مؤقت">
+            <i id="icon-play-pause" data-lucide="play" class="w-6 h-6"></i>
+          </button>
+          <button id="btn-stop" type="button" class="w-10 h-10 rounded-full bg-white/10 hover:bg-rose-500/80 flex items-center justify-center transition" title="إيقاف">
+            <i data-lucide="square" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-next" type="button" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition" title="الجملة التالية">
+            <i data-lucide="skip-back" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-[#FFFDF9] rounded-2xl border border-[#E8DDD0] p-4 shadow-sm">
+        <div class="flex items-start justify-between gap-2 mb-2">
+          <div>
+            <h2 class="text-sm font-bold text-[#2C221E] flex items-center gap-2">
+              <i data-lucide="download" class="w-4 h-4 text-[#B45309]"></i>
+              <span>تحويل وتحميل ملف MP3</span>
+            </h2>
+            <p class="text-[11px] text-[#786557] mt-0.5">يُنشئ ملف MP3 حقيقي عبر Kokoro AI، أو عبر تسجيل صوت المتصفح الطبيعي تلقائياً عند الحاجة.</p>
+          </div>
+        </div>
+
+        <div id="mp3-progress-box" class="hidden my-3 p-3 rounded-xl bg-[#FAF6F0] border border-[#E8DDD0]">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span id="mp3-status-label" class="font-bold text-[#4A382B]">جاري تحضير محرك الصوت...</span>
+            <span id="mp3-percent-label" class="font-en font-bold text-[#B45309]">0%</span>
+          </div>
+          <div class="w-full h-2 bg-[#E8DDD0] rounded-full overflow-hidden">
+            <div id="mp3-progress-bar" class="h-full bg-[#C26D2D] w-0 transition-all duration-200"></div>
+          </div>
+        </div>
+
+        <div id="mp3-result-box" class="hidden my-3 p-3 rounded-xl bg-amber-50/90 border border-amber-200 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+              <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i>
+              <span>ملف MP3 جاهز!</span>
+            </span>
+            <span id="mp3-size-label" class="text-[11px] font-en font-semibold text-amber-800"></span>
+          </div>
+          <audio id="mp3-audio-preview" controls class="w-full h-9"></audio>
+          <a id="btn-download-mp3-link" download="paper2audio-english.mp3" class="w-full py-2 px-3 rounded-xl bg-[#B45309] hover:bg-[#92400E] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+            <i data-lucide="file-audio" class="w-4 h-4"></i>
+            <span>حفظ ملف MP3 على جهازك</span>
+          </a>
+        </div>
+
+        <button id="btn-generate-mp3" type="button" class="w-full mt-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#C26D2D] to-[#B45309] hover:from-[#A85B22] hover:to-[#92400E] text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-2 transition">
+          <i data-lucide="disc-3" class="w-4 h-4"></i>
+          <span>توليد وتحميل ملف MP3</span>
+        </button>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- ==================== VIEW 2: WHITEBOARD VIDEO STUDIO ==================== -->
+  <section id="view-whiteboard-studio" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- Left/Main: HD Whiteboard Canvas & Transport (8 cols) -->
+    <div class="lg:col-span-8 flex flex-col gap-4">
+
+      <div class="bg-[#FFFDF9] rounded-2xl border border-[#E8DDD0] p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+            <h2 class="text-sm font-bold text-[#2C221E]">مسرح السبورة البيضاء (HD 1280×720)</h2>
+            <span id="wb-scene-badge" dir="ltr" class="text-[11px] font-en font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">Scene 1 / 1</span>
+          </div>
+
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button id="wb-btn-rebuild" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#F3EBE1] hover:bg-[#E8DDD0] text-[#4A382B] transition flex items-center gap-1.5">
+              <i data-lucide="wand-2" class="w-3.5 h-3.5 text-[#C26D2D]"></i>
+              <span>توليد القصة البصرية</span>
+            </button>
+            <button id="wb-btn-qc" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition flex items-center gap-1">
+              <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+              <span>فحص الجودة (QC)</span>
+            </button>
+            <button id="wb-btn-qa-suite" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 transition flex items-center gap-1" title="اختبار 5 نصوص مختلفة تلقائياً">
+              <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
+              <span>اختبار 5 نصوص</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 16:9 Whiteboard Canvas -->
+        <div class="relative w-full aspect-video rounded-xl overflow-hidden border-2 border-[#E5D9CA] bg-[#FFFEFB] shadow-inner">
+          <canvas id="wb-canvas" width="1280" height="720" class="w-full h-full block"></canvas>
+          <div id="wb-recording-pill" class="hidden absolute top-3 left-3 right-3 sm:right-auto sm:min-w-[340px] px-3.5 py-2.5 rounded-2xl bg-[#1F1510]/95 text-white text-xs font-bold flex flex-col gap-1.5 shadow-xl border border-amber-400/30">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span>
+                <span id="wb-recording-text">جاري تجهيز التصدير...</span>
+              </div>
+              <button id="wb-btn-cancel-export" type="button" class="px-2.5 py-0.5 rounded-full bg-rose-600 hover:bg-rose-700 text-[11px] font-bold transition">إلغاء</button>
+            </div>
+            <div class="w-full h-1.5 bg-white/15 rounded-full overflow-hidden">
+              <div id="wb-export-progress-bar" class="h-full bg-gradient-to-r from-amber-400 to-emerald-400 w-0 transition-all duration-150"></div>
+            </div>
+            <div id="wb-export-stage-label" class="text-[10px] text-amber-200/90 font-normal">المرحلة: تجهيز المشاهد</div>
+          </div>
+        </div>
+
+        <!-- Playback & Export Controls Bar -->
+        <div class="mt-3 pt-3 border-t border-[#F0E6D8] flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <button id="wb-btn-play" type="button" class="px-4 py-2 rounded-xl bg-gradient-to-r from-[#C26D2D] to-[#B45309] hover:from-[#A85B22] hover:to-[#92400E] text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition">
+              <i id="wb-play-icon" data-lucide="play" class="w-4 h-4"></i>
+              <span id="wb-play-label">تشغيل العرض المتزامن</span>
+            </button>
+            <button id="wb-btn-stop" type="button" class="px-3 py-2 rounded-xl bg-[#F3EBE1] hover:bg-[#E8DDD0] text-[#4A382B] text-xs font-bold transition flex items-center gap-1">
+              <i data-lucide="square" class="w-3.5 h-3.5"></i>
+              <span>إيقاف</span>
+            </button>
+            <button id="wb-btn-replay-scene" type="button" class="px-3 py-2 rounded-xl bg-[#F3EBE1] hover:bg-[#E8DDD0] text-[#4A382B] text-xs font-bold transition flex items-center gap-1" title="إعادة رسم المشهد الحالي">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              <span>إعادة المشهد</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap">
+            <label class="flex items-center gap-1.5 text-xs font-semibold text-[#4A382B] cursor-pointer bg-[#FAF6F0] px-2.5 py-1.5 rounded-lg border border-[#E8DDD0]">
+              <input id="wb-opt-hand" type="checkbox" checked class="w-3.5 h-3.5 accent-[#C26D2D]" />
+              <span>يد الرسم</span>
+            </label>
+            <select id="wb-marker-color" class="rounded-lg border border-[#E5D9CA] bg-[#FFFEFB] px-2.5 py-1.5 text-xs font-semibold text-[#2C221E] outline-none">
+              <option value="#1C1917">قلم أسود + عنبري</option>
+              <option value="#B45309">قلم عنبري دافئ</option>
+              <option value="#1E3A8A">قلم أزرق تعليمي</option>
+              <option value="#166534">قلم أخضر داكن</option>
+            </select>
+            <button id="wb-btn-export-video" type="button" class="px-3.5 py-2 rounded-xl bg-[#2C1E16] hover:bg-[#4A3123] text-amber-200 text-xs font-bold shadow-sm flex items-center gap-1.5 transition">
+              <i data-lucide="video" class="w-4 h-4"></i>
+              <span id="wb-export-btn-label">تصدير الفيديو (MP4 / WebM)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Video Download Ready Box -->
+        <div id="wb-video-result" class="hidden mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs font-bold text-amber-900">
+              <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i>
+              <span>تم إنتاج فيديو السبورة البيضاء بالصوت بنجاح!</span>
+            </div>
+            <a id="wb-download-video-link" download="whiteboard-video.webm" class="px-3.5 py-1.5 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>تحميل الفيديو</span>
+            </a>
+          </div>
+          <video id="wb-video-preview" controls class="w-full rounded-lg max-h-48 bg-black"></video>
+        </div>
+      </div>
+
+      <!-- Scene Script & GitHub Icon Library Search -->
+      <div class="bg-[#FFFDF9] rounded-2xl border border-[#E8DDD0] p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="text-sm font-bold text-[#2C221E] flex items-center gap-2">
+            <i data-lucide="shapes" class="w-4 h-4 text-[#C26D2D]"></i>
+            <span>تخصيص المشهد الحالي ومكتبات GitHub للرسوم</span>
+          </h3>
+          <span class="text-[11px] text-[#786557]">5,863 رسماً وأيقونة مضمّنة: 4,994 خطية + 869 رسماً ملوّناً · محلية بدون إنترنت</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="space-y-2.5">
+            <div>
+              <label class="block text-xs font-semibold text-[#5C4B3E] mb-1">عنوان السبورة (يظهر أعلى اللوحة لكل مشاهدها):</label>
+              <input id="wb-scene-title-input" dir="ltr" type="text" class="font-en w-full rounded-xl border border-[#E5D9CA] bg-[#FFFEFB] px-3 py-1.5 text-xs font-semibold text-[#2C221E] outline-none focus:border-[#C26D2D]" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#5C4B3E] mb-1">الكلمة المفتاحية | تفصيل قصير (يُكتبان تحت الرسم):</label>
+              <input id="wb-scene-bullets-input" dir="ltr" type="text" placeholder="Point 1 | Point 2 | Point 3" class="font-en w-full rounded-xl border border-[#E5D9CA] bg-[#FFFEFB] px-3 py-1.5 text-xs text-[#2C221E] outline-none focus:border-[#C26D2D]" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[#5C4B3E] mb-1">التعليق الصوتي الكامل للمشهد:</label>
+              <textarea id="wb-scene-text-input" dir="ltr" rows="2" class="font-en w-full rounded-xl border border-[#E5D9CA] bg-[#FFFEFB] px-3 py-1.5 text-xs text-[#2C221E] outline-none focus:border-[#C26D2D]"></textarea>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold text-[#5C4B3E]">غيّر رسم المشهد الحالي (ابحث بالإنجليزية: brain, bicycle, trophy, rocket):</label>
+            <div class="flex gap-2">
+              <input id="wb-icon-search-input" dir="ltr" type="text" placeholder="Search 5,000+ offline illustrations..." class="font-en flex-1 rounded-xl border border-[#E5D9CA] bg-[#FFFEFB] px-3 py-1.5 text-xs text-[#2C221E] outline-none focus:border-[#C26D2D]" />
+              <button id="wb-btn-icon-search" type="button" class="px-3 py-1.5 rounded-xl bg-[#C26D2D] hover:bg-[#9A3412] text-white text-xs font-bold transition flex items-center gap-1">
+                <i data-lucide="search" class="w-3.5 h-3.5"></i>
+                <span>بحث</span>
+              </button>
+            </div>
+            <div id="wb-icon-results" class="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-36 overflow-y-auto p-1.5 rounded-xl bg-[#FAF6F0] border border-[#E8DDD0]"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Column: Scenes Timeline (4 cols) -->
+    <aside class="lg:col-span-4 flex flex-col gap-4">
+      <div class="bg-[#FFFDF9] rounded-2xl border border-[#E8DDD0] p-4 shadow-sm flex-1 flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-[#2C221E] flex items-center gap-2">
+            <i data-lucide="film" class="w-4 h-4 text-[#C26D2D]"></i>
+            <span>قائمة المشاهد المتزامنة</span>
+          </h2>
+          <span id="wb-total-scenes-label" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#F3EBE1] text-[#5C4B3E]">0 مشاهد</span>
+        </div>
+        <p class="text-[11px] text-[#786557] mb-3">كل سبورة تضم 3 إلى 5 مشاهد بترتيب عشوائي، ولا يُمسح أي شيء حتى تمتلئ اللوحة، ثم تُفتح سبورة جديدة.</p>
+
+        <div id="wb-scenes-list" class="space-y-2 max-h-[600px] overflow-y-auto pr-1"></div>
+      </div>
+    </aside>
+
+  </section>
+
+  <!-- Modular Scripts (order preserved for zero-regression classic global scope) -->
+  <script src="./js/01-config.js"></script>
+  <script src="./js/02-audio-studio.js"></script>
+  <script src="./js/03-story-engine.js"></script>
+  <script src="./js/04-whiteboard.js"></script>
+  <script src="./js/05-ai-director.js"></script>
+</body>
+</html>
