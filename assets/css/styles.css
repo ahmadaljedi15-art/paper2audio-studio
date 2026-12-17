@@ -1,0 +1,162 @@
+/* =====================================================================
+   Paper2Audio & Whiteboard Studio — Modern Editorial Studio Theme
+   Purely visual layer: preserves 100% of JS IDs and .hidden toggles.
+   ===================================================================== */
+
+:root {
+  --studio-bg: #F6F2EC;
+  --studio-bg-accent: radial-gradient(circle at 12% 8%, rgba(194, 109, 45, 0.08), transparent 40%),
+                      radial-gradient(circle at 88% 12%, rgba(30, 58, 95, 0.06), transparent 36%);
+  --studio-surface: #FFFFFF;
+  --studio-surface-soft: #FBF8F4;
+  --studio-border: #E5DCD0;
+  --studio-border-strong: #D5C7B6;
+  --studio-ink: #1F1916;
+  --studio-muted: #6C5A4C;
+  --studio-accent: #B45309;
+  --studio-accent-strong: #92400E;
+  --studio-shadow-sm: 0 1px 2px rgba(31, 25, 22, 0.05), 0 4px 14px rgba(31, 25, 22, 0.04);
+  --studio-shadow-md: 0 8px 28px rgba(31, 25, 22, 0.08), 0 2px 6px rgba(31, 25, 22, 0.04);
+  --studio-radius: 1rem;
+}
+
+body {
+  font-family: 'Cairo', 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: var(--studio-bg);
+  background-image: var(--studio-bg-accent);
+  background-attachment: fixed;
+  color: var(--studio-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.font-en {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+.font-hand {
+  font-family: 'Patrick Hand', 'Inter', cursive, sans-serif;
+}
+
+/* Polished sticky header */
+header.sticky {
+  background: rgba(255, 253, 249, 0.86) !important;
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border-bottom: 1px solid var(--studio-border) !important;
+  box-shadow: 0 1px 12px rgba(31, 25, 22, 0.04);
+}
+
+/* Soft modern elevation on cards & panels */
+main section,
+main aside > div,
+main .rounded-2xl {
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+main section.bg-\[\#FFFDF9\],
+main .bg-\[\#FFFDF9\].border {
+  background-color: var(--studio-surface) !important;
+  border-color: var(--studio-border) !important;
+  box-shadow: var(--studio-shadow-sm);
+}
+
+/* Studio Canvas Stage */
+#wb-canvas {
+  border-radius: 0.9rem;
+  box-shadow: var(--studio-shadow-md);
+  border: 1px solid var(--studio-border-strong);
+  background: #FFFFFF;
+}
+
+/* Refined interactive buttons */
+button {
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease, color 0.16s ease;
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgba(180, 83, 9, 0.45);
+  outline-offset: 2px;
+}
+
+/* Inputs, selects & textareas */
+input[type="text"],
+input[type="password"],
+input[type="url"],
+input[type="number"],
+select,
+textarea {
+  border-color: var(--studio-border) !important;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="url"]:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--studio-accent) !important;
+  box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.12);
+}
+
+/* Custom sleek range sliders */
+input[type="range"] {
+  accent-color: var(--studio-accent);
+}
+
+/* Reader sentences */
+.reader-sentence {
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  border-radius: 0.4rem;
+  padding: 0.18rem 0.3rem;
+  cursor: pointer;
+}
+.reader-sentence:hover {
+  background-color: rgba(180, 83, 9, 0.09);
+}
+.reader-sentence.active-sentence {
+  background-color: rgba(217, 119, 6, 0.16);
+  color: #451A03;
+  box-shadow: inset 3px 0 0 #B45309;
+}
+.reader-sentence.bookmarked-sentence {
+  border-bottom: 2px dashed #D97706;
+}
+
+/* Scene list item polish */
+#wb-scenes-list > div {
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+#wb-scenes-list > div:hover {
+  border-color: var(--studio-border-strong);
+  box-shadow: 0 3px 10px rgba(31, 25, 22, 0.05);
+}
+
+/* Refined scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #D1C2B0;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #AE9A84;
+}
+
+.hidden { display: none !important; }
+.wb-ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+
+/* Responsive touch-friendly padding */
+@media (max-width: 640px) {
+  header.sticky .flex-wrap { gap: 0.5rem; }
+  main { padding-left: 0.75rem; padding-right: 0.75rem; }
+}
