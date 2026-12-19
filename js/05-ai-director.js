@@ -1107,8 +1107,47 @@ Return JSON ONLY.`;
     }
   },
 
+  activeProvider: 'gemini',
+
+  async callOpenAI(apiKey, model, prompt, schema, temperature = 0.25, maxOutputTokens = 16384) {
+    const schemaHint = schema ? `\n\nCRITICAL: Return ONLY a valid JSON object strictly following this schema structure (no markdown fences, no commentary):\n${JSON.stringify(schema)}` : '';
+    const doFetch = async () => fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: model || 'gpt-4o-mini',
+        temperature,
+        max_tokens: Math.min(16384, maxOutputTokens || 8192),
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: 'You are an elite YouTube Whiteboard & Explainer Art Director. Output strict JSON only.' },
+          { role: 'user', content: prompt + schemaHint }
+        ]
+      })
+    });
+    let res = await doFetch();
+    if (res.status === 429 || res.status === 503) {
+      await new Promise(r => setTimeout(r, 1500));
+      res = await doFetch();
+    }
+    if (!res.ok) {
+      let msg = `OpenAI API error (${res.status})`;
+      try { const d = await res.json(); msg = d.error?.message || msg; } catch (e) {}
+      throw new Error(msg);
+    }
+    const payload = await res.json();
+    const raw = (payload?.choices?.[0]?.message?.content || '').trim();
+    return this.parseGeminiJson(raw);
+  },
+
   async callGemini(apiKey, model, prompt, schema, temperature = 0.25, maxOutputTokens = 16384) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    if (this.activeProvider === 'openai') {
+      return this.callOpenAI(apiKey, model, prompt, schema, temperature, maxOutputTokens);
+    }
+    const doFetch = async () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
@@ -1121,6 +1160,11 @@ Return JSON ONLY.`;
         }
       })
     });
+    let res = await doFetch();
+    if (res.status === 429 || res.status === 503) {
+      await new Promise(r => setTimeout(r, 1500));
+      res = await doFetch();
+    }
     if (!res.ok) {
       let msg = `Gemini API error (${res.status})`;
       try { const d = await res.json(); msg = d.error?.message || msg; } catch (e) {}
@@ -2706,19 +2750,30 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
         refreshDocumentState();
         const rawText = (state.rawText || el.textInput?.value || '').trim();
         if (!rawText) { showToast('أدخل نصاً أو استورد ملف PDF أولاً.', 'warning'); return; }
+        const provEl = document.getElementById('wb-ai-provider');
+        const provider = (provEl?.value || AIDirectorV3.activeProvider || 'gemini');
+        AIDirectorV3.activeProvider = provider;
+        const isOpenAI = provider === 'openai';
+        const keyStorageName = isOpenAI ? 'p2a_openai_key' : 'p2a_gemini_key';
+
         const keyEl = document.getElementById('wb-gemini-key');
         const modelEl = document.getElementById('wb-gemini-model');
         const btn = document.getElementById('wb-btn-gemini-director');
         const status = document.getElementById('wb-gemini-status');
         const apiKey = (keyEl?.value || '').trim();
-        if (!apiKey) { showToast('أدخل مفتاح Gemini API أولاً لتشغيل الإخراج الكامل بالذكاء الاصطناعي.', 'warning'); return; }
+        if (!apiKey) {
+          showToast(`أدخل مفتاح ${isOpenAI ? 'OpenAI / ChatGPT' : 'Gemini'} API أولاً لتشغيل المخرج الذكي.`, 'warning');
+          return;
+        }
         const saveChk = document.getElementById('wb3-save-api-key');
         try {
-          if (saveChk && saveChk.checked) localStorage.setItem('p2a_gemini_key', apiKey);
-          else localStorage.removeItem('p2a_gemini_key');
+          if (saveChk && saveChk.checked) localStorage.setItem(keyStorageName, apiKey);
+          else localStorage.removeItem(keyStorageName);
+          localStorage.setItem('p2a_ai_provider', provider);
         } catch (e) {}
 
-        const customModelEl = document.getElementById('wb-gemini-custom-model'); const model = (customModelEl?.value || '').trim() || modelEl?.value || 'gemini-3.5-flash-lite';
+        const customModelEl = document.getElementById('wb-gemini-custom-model');
+        const model = (customModelEl?.value || '').trim() || modelEl?.value || (isOpenAI ? 'gpt-4o-mini' : 'gemini-3.5-flash-lite');
         if (btn) { btn.disabled = true; btn.textContent = 'جاري الإخراج الكامل بالذكاء الاصطناعي...'; }
         if (status) status.textContent = 'يقوم الذكاء الاصطناعي بتحليل النص وتقسيم المشاهد ورسم SVG مخصص لكل مشهد...';
 
@@ -2785,7 +2840,7 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
           if (status) status.textContent = `تعذر الإخراج الذكي: ${err.message}`;
           showToast(`خطأ في Gemini API: ${err.message}`, 'error');
         } finally {
-          if (btn) { btn.disabled = false; btn.textContent = 'إخراج كامل بالذكاء الاصطناعي (AI Director)'; }
+          if (btn) { btn.disabled = false; btn.textContent = AIDirectorV3.activeProvider === 'openai' ? 'إخراج كامل عبر ChatGPT (OpenAI)' : 'إخراج كامل عبر Gemini (AI Director)'; }
         }
       };
 
@@ -2827,9 +2882,38 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
           const gModel = document.getElementById('wb-gemini-model');
           const gBtn = document.getElementById('wb-btn-gemini-director');
           const gKey = document.getElementById('wb-gemini-key');
+          const GEMINI_OPTS = '<option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (افتراضي)</option><option value="gemini-3.5-flash">Gemini 3.5 Flash</option><option value="gemini-3.5-pro">Gemini 3.5 Pro</option>';
+          const OPENAI_OPTS = '<option value="gpt-4o-mini">GPT-4o mini (سريع واقتصادي)</option><option value="gpt-4o">GPT-4o (الأعلى جودة)</option><option value="gpt-4.1-mini">GPT-4.1 mini</option><option value="gpt-4.1">GPT-4.1</option>';
+          const syncProviderUI = (prov) => {
+            AIDirectorV3.activeProvider = prov;
+            const isOAI = prov === 'openai';
+            if (gModel) {
+              gModel.innerHTML = isOAI ? OPENAI_OPTS : GEMINI_OPTS;
+              gModel.value = isOAI ? 'gpt-4o-mini' : (state.wbGeminiModel || 'gemini-3.5-flash-lite');
+            }
+            if (gKey) {
+              gKey.placeholder = isOAI ? 'OpenAI API Key (sk-...)' : 'Gemini API Key (AIza...)';
+              try { gKey.value = localStorage.getItem(isOAI ? 'p2a_openai_key' : 'p2a_gemini_key') || ''; } catch (e) {}
+            }
+            if (gBtn) {
+              gBtn.textContent = isOAI ? 'إخراج كامل عبر ChatGPT (OpenAI)' : 'إخراج كامل عبر Gemini (AI Director)';
+            }
+          };
           if (gModel) {
-            gModel.innerHTML = '<option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (افتراضي)</option><option value="gemini-3.5-flash">Gemini 3.5 Flash</option><option value="gemini-3.5-pro">Gemini 3.5 Pro</option><option value="gemini-2.5-flash">Gemini 2.5 Flash (قديم)</option><option value="gemini-2.5-pro">Gemini 2.5 Pro (قديم)</option>';
-            gModel.value = state.wbGeminiModel || 'gemini-3.5-flash-lite';
+            if (!document.getElementById('wb-ai-provider')) {
+              const pSel = document.createElement('select');
+              pSel.id = 'wb-ai-provider';
+              pSel.className = 'rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-900';
+              pSel.innerHTML = '<option value="gemini">Google Gemini</option><option value="openai">ChatGPT / OpenAI</option>';
+              let savedProv = 'gemini';
+              try { savedProv = localStorage.getItem('p2a_ai_provider') || 'gemini'; } catch (e) {}
+              pSel.value = savedProv;
+              pSel.addEventListener('change', () => {
+                try { localStorage.setItem('p2a_ai_provider', pSel.value); } catch (e) {}
+                syncProviderUI(pSel.value);
+              });
+              gModel.before(pSel);
+            }
             if (!document.getElementById('wb-gemini-custom-model')) {
               const cm = document.createElement('input');
               cm.id = 'wb-gemini-custom-model';
@@ -2839,13 +2923,15 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
               cm.dir = 'ltr';
               gModel.after(cm);
             }
+            const activeProv = document.getElementById('wb-ai-provider')?.value || 'gemini';
+            syncProviderUI(activeProv);
           }
           if (gBtn) {
             gBtn.textContent = 'إخراج كامل بالذكاء الاصطناعي (AI Director)';
             gBtn.className = 'rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-bold text-white hover:from-indigo-700 hover:to-violet-700 shadow-sm';
           }
           if (gKey) {
-            try { const saved = localStorage.getItem('p2a_gemini_key'); if (saved) gKey.value = saved; } catch (e) {}
+            /* key loaded by syncProviderUI */
             const saveWrap = document.createElement('label');
             saveWrap.className = 'flex items-center gap-1.5 text-[11px] text-indigo-900 font-bold';
             saveWrap.innerHTML = '<input id="wb3-save-api-key" type="checkbox" checked class="accent-indigo-600" /><span>حفظ المفتاح محلياً</span>';

@@ -6,18 +6,37 @@
       }
 
       const AI_VOICES = [
-        { id: 'af_heart', name: 'Heart', accent: 'US 🇺🇸', gender: 'أنثى', desc: 'دافئ وطبيعي جداً', pitch: 1.05, female: true, lang: 'en-US' },
-        { id: 'af_bella', name: 'Bella', accent: 'US 🇺🇸', gender: 'أنثى', desc: 'واضح ومناسب للكتب', pitch: 1.08, female: true, lang: 'en-US' },
-        { id: 'af_sarah', name: 'Sarah', accent: 'US 🇺🇸', gender: 'أنثى', desc: 'هادئ واحترافي', pitch: 1.0, female: true, lang: 'en-US' },
-        { id: 'af_nicole', name: 'Nicole', accent: 'US 🇺🇸', gender: 'أنثى', desc: 'ناعم ومريح للأذن', pitch: 1.03, female: true, lang: 'en-US' },
-        { id: 'af_sky', name: 'Sky', accent: 'US 🇺🇸', gender: 'أنثى', desc: 'حيوي ومشرق', pitch: 1.12, female: true, lang: 'en-US' },
-        { id: 'am_adam', name: 'Adam', accent: 'US 🇺🇸', gender: 'ذكر', desc: 'عميق ومناسب للأبحاث', pitch: 0.88, female: false, lang: 'en-US' },
-        { id: 'am_michael', name: 'Michael', accent: 'US 🇺🇸', gender: 'ذكر', desc: 'إخباري وواضح', pitch: 0.94, female: false, lang: 'en-US' },
-        { id: 'bf_emma', name: 'Emma', accent: 'UK 🇬🇧', gender: 'أنثى', desc: 'بريطاني أنيق', pitch: 1.05, female: true, lang: 'en-GB' },
-        { id: 'bf_isabella', name: 'Isabella', accent: 'UK 🇬🇧', gender: 'أنثى', desc: 'بريطاني دافئ', pitch: 1.02, female: true, lang: 'en-GB' },
-        { id: 'bm_george', name: 'George', accent: 'UK 🇬🇧', gender: 'ذكر', desc: 'بريطاني كلاسيكي', pitch: 0.90, female: false, lang: 'en-GB' },
-        { id: 'bm_lewis', name: 'Lewis', accent: 'UK 🇬🇧', gender: 'ذكر', desc: 'بريطاني أكاديمي', pitch: 0.95, female: false, lang: 'en-GB' }
-      ];
+  // 🇺🇸 American English — 20 voices (11 Female + 9 Male)
+  { id: 'af_heart',   name: 'Heart',   accent: 'US 🇺🇸', gender: 'أنثى', desc: 'دافئ وطبيعي جداً (الأفضل)', pitch: 1.05, female: true,  lang: 'en-US' },
+  { id: 'af_bella',   name: 'Bella',   accent: 'US 🇺🇸', gender: 'أنثى', desc: 'واضح وممتاز للكتب والقصص', pitch: 1.08, female: true,  lang: 'en-US' },
+  { id: 'af_nova',    name: 'Nova',    accent: 'US 🇺🇸', gender: 'أنثى', desc: 'عصري وسريع الإيقاع لليوتيوب', pitch: 1.06, female: true,  lang: 'en-US' },
+  { id: 'af_sarah',   name: 'Sarah',   accent: 'US 🇺🇸', gender: 'أنثى', desc: 'هادئ واحترافي للشرح', pitch: 1.00, female: true,  lang: 'en-US' },
+  { id: 'af_nicole',  name: 'Nicole',  accent: 'US 🇺🇸', gender: 'أنثى', desc: 'ناعم ومريح للأذن', pitch: 1.03, female: true,  lang: 'en-US' },
+  { id: 'af_sky',     name: 'Sky',     accent: 'US 🇺🇸', gender: 'أنثى', desc: 'حيوي ومشرق', pitch: 1.12, female: true,  lang: 'en-US' },
+  { id: 'af_alloy',   name: 'Alloy',   accent: 'US 🇺🇸', gender: 'أنثى', desc: 'متوازن وواضح ومحايد', pitch: 1.02, female: true,  lang: 'en-US' },
+  { id: 'af_aoede',   name: 'Aoede',   accent: 'US 🇺🇸', gender: 'أنثى', desc: 'روائي ومعبّر', pitch: 1.04, female: true,  lang: 'en-US' },
+  { id: 'af_jessica', name: 'Jessica', accent: 'US 🇺🇸', gender: 'أنثى', desc: 'ودود ومناسب للشروحات', pitch: 1.06, female: true,  lang: 'en-US' },
+  { id: 'af_kore',    name: 'Kore',    accent: 'US 🇺🇸', gender: 'أنثى', desc: 'دقيق ومنظم', pitch: 1.03, female: true,  lang: 'en-US' },
+  { id: 'af_river',   name: 'River',   accent: 'US 🇺🇸', gender: 'أنثى', desc: 'هادئ وانسيابي', pitch: 0.99, female: true,  lang: 'en-US' },
+  { id: 'am_adam',    name: 'Adam',    accent: 'US 🇺🇸', gender: 'ذكر',  desc: 'عميق ومناسب للأبحاث والتوثيق', pitch: 0.88, female: false, lang: 'en-US' },
+  { id: 'am_michael', name: 'Michael', accent: 'US 🇺🇸', gender: 'ذكر',  desc: 'إخباري وواضح وموثوق', pitch: 0.94, female: false, lang: 'en-US' },
+  { id: 'am_eric',    name: 'Eric',    accent: 'US 🇺🇸', gender: 'ذكر',  desc: 'سلس وجذاب للملخصات', pitch: 0.96, female: false, lang: 'en-US' },
+  { id: 'am_liam',    name: 'Liam',    accent: 'US 🇺🇸', gender: 'ذكر',  desc: 'شبابي وحواري طبيعي', pitch: 0.98, female: false, lang: 'en-US' },
+  { id: 'am_echo',    name: 'Echo',    accent: 'US 🇺🇸', gender: 'ذكر',  desc: 'صوت بودكاست نقي', pitch: 0.95, female: false, lang: 'en-US' },
+  { id: 'am_fenrir',  name: 'Fenrir',  accent: 'US 🇺🇸', gender: 'ذكر',  desc: 'قوي ودرامي للسرد', pitch: 0.86, female: false, lang: 'en-US' },
+  { id: 'am_onyx',    name: 'Onyx',    accent: 'US 🇺🇸', gender: 'ذكر',  desc: 'رخيم واحترافي', pitch: 0.89, female: false, lang: 'en-US' },
+  { id: 'am_puck',    name: 'Puck',    accent: 'US 🇺🇸', gender: 'ذكر',  desc: 'حيوي وعفوي للمحتوى السريع', pitch: 1.00, female: false, lang: 'en-US' },
+  { id: 'am_santa',   name: 'Santa',   accent: 'US 🇺🇸', gender: 'ذكر',  desc: 'دافئ وقصصي عميق', pitch: 0.84, female: false, lang: 'en-US' },
+  // 🇬🇧 British English — 8 voices (4 Female + 4 Male)
+  { id: 'bf_emma',     name: 'Emma',     accent: 'UK 🇬🇧', gender: 'أنثى', desc: 'بريطاني أنيق وواضح', pitch: 1.05, female: true,  lang: 'en-GB' },
+  { id: 'bf_isabella', name: 'Isabella', accent: 'UK 🇬🇧', gender: 'أنثى', desc: 'بريطاني دافئ', pitch: 1.02, female: true,  lang: 'en-GB' },
+  { id: 'bf_alice',    name: 'Alice',    accent: 'UK 🇬🇧', gender: 'أنثى', desc: 'بريطاني هادئ ومهني', pitch: 1.04, female: true,  lang: 'en-GB' },
+  { id: 'bf_lily',     name: 'Lily',     accent: 'UK 🇬🇧', gender: 'أنثى', desc: 'بريطاني ناعم وقصصي', pitch: 1.06, female: true,  lang: 'en-GB' },
+  { id: 'bm_george',   name: 'George',   accent: 'UK 🇬🇧', gender: 'ذكر',  desc: 'بريطاني كلاسيكي', pitch: 0.90, female: false, lang: 'en-GB' },
+  { id: 'bm_lewis',    name: 'Lewis',    accent: 'UK 🇬🇧', gender: 'ذكر',  desc: 'بريطاني أكاديمي', pitch: 0.95, female: false, lang: 'en-GB' },
+  { id: 'bm_daniel',   name: 'Daniel',   accent: 'UK 🇬🇧', gender: 'ذكر',  desc: 'بريطاني إخباري سلس', pitch: 0.93, female: false, lang: 'en-GB' },
+  { id: 'bm_fable',    name: 'Fable',    accent: 'UK 🇬🇧', gender: 'ذكر',  desc: 'بريطاني روائي معبّر', pitch: 0.94, female: false, lang: 'en-GB' }
+];
 
       // Rich built-in Doodle SVGs + 45+ keyword mappings to Tabler/Lucide/Phosphor icons
       const BUILTIN_SVGS = {
