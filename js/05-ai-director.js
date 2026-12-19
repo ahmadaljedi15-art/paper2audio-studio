@@ -752,7 +752,7 @@ function WB3_limitWords(str, maxWords = 4) {
 }
 
 const AIDirectorV3 = {
-  async generateFullStoryboard(rawText, apiKey, model = 'gemini-2.5-flash', onProgress) {
+  async generateFullStoryboard(rawText, apiKey, model = 'gemini-3.5-flash-lite', onProgress) {
     if (!apiKey) throw new Error('يرجى إدخال مفتاح Gemini API أولاً لتشغيل المخرج الذكي الكامل.');
     const cleanText = String(rawText || '').trim();
     if (!cleanText) throw new Error('أدخل نصاً أو استورد ملف PDF أولاً.');
@@ -2718,7 +2718,7 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
           else localStorage.removeItem('p2a_gemini_key');
         } catch (e) {}
 
-        const customModelEl = document.getElementById('wb-gemini-custom-model'); const model = (customModelEl?.value || '').trim() || modelEl?.value || 'gemini-2.5-flash';
+        const customModelEl = document.getElementById('wb-gemini-custom-model'); const model = (customModelEl?.value || '').trim() || modelEl?.value || 'gemini-3.5-flash-lite';
         if (btn) { btn.disabled = true; btn.textContent = 'جاري الإخراج الكامل بالذكاء الاصطناعي...'; }
         if (status) status.textContent = 'يقوم الذكاء الاصطناعي بتحليل النص وتقسيم المشاهد ورسم SVG مخصص لكل مشهد...';
 
@@ -2828,8 +2828,8 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
           const gBtn = document.getElementById('wb-btn-gemini-director');
           const gKey = document.getElementById('wb-gemini-key');
           if (gModel) {
-            gModel.innerHTML = '<option value="gemini-2.5-flash">Gemini 3.8 Flash (افتراضي)</option><option value="gemini-3.5-flash">Gemini 3.5 Flash</option><option value="gemini-3.5-pro">Gemini 3.5 Pro</option><option value="gemini-2.5-flash">Gemini 2.5 Flash</option><option value="gemini-2.5-pro">Gemini 2.5 Pro</option>';
-            gModel.value = state.wbGeminiModel || 'gemini-2.5-flash';
+            gModel.innerHTML = '<option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (افتراضي)</option><option value="gemini-3.5-flash">Gemini 3.5 Flash</option><option value="gemini-3.5-pro">Gemini 3.5 Pro</option><option value="gemini-2.5-flash">Gemini 2.5 Flash (قديم)</option><option value="gemini-2.5-pro">Gemini 2.5 Pro (قديم)</option>';
+            gModel.value = state.wbGeminiModel || 'gemini-3.5-flash-lite';
             if (!document.getElementById('wb-gemini-custom-model')) {
               const cm = document.createElement('input');
               cm.id = 'wb-gemini-custom-model';

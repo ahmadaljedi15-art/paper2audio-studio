@@ -117,7 +117,7 @@ Together they crossed the dark city walls, sailed across the calm ocean under tw
         wbFreeform: false,
         wbReferenceLook: true,
         wbIconStyle: 'doodle',
-        wbGeminiModel: 'gemini-2.5-flash',
+        wbGeminiModel: 'gemini-3.5-flash-lite',
         wbMarkerColor: '#1C1917',
         wbAnimFrameId: null,
         wbSvgCache: {},

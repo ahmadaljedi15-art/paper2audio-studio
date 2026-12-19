@@ -662,7 +662,7 @@
         const modelEl = document.getElementById('wb-gemini-model');
         const apiKey = (keyEl?.value || '').trim();
         if (!apiKey) throw new Error('أدخل مفتاح Gemini API أولاً. يمكنك إنشاؤه من Google AI Studio.');
-        const model = modelEl?.value || 'gemini-2.5-flash';
+        const model = modelEl?.value || 'gemini-3.5-flash-lite';
         const context = (state.rawText || '').slice(0, 9000);
         const sceneInput = batch.map((sc, j) => ({ index: batchStart + j, text: sc.text, localTitle: sc.bullets?.[0] || '', localGenre: sc.genre || '' }));
         const brief = [document.getElementById('wb-art-audience')?.value, document.getElementById('wb-art-style')?.value, document.getElementById('wb-art-density')?.value].filter(Boolean).join('; ');
@@ -2681,7 +2681,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
           geminiPanel.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div><p class="text-xs font-bold text-indigo-950">المخرج الفني الذكي — Gemini</p><p class="text-[11px] text-indigo-800">يفهم نوع النص، يدمج المقاطع المتقاربة عند الحاجة، ويختار رسماً وتكويناً بصرياً لكل مشهد. لا يعمل إلا عند إدخال مفتاح API.</p></div>
-              <select id="wb-gemini-model" class="rounded-lg border border-indigo-200 bg-white px-2 py-1.5 text-xs"><option value="gemini-2.5-flash">Gemini 2.5 Flash</option></select>
+              <select id="wb-gemini-model" class="rounded-lg border border-indigo-200 bg-white px-2 py-1.5 text-xs"><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (افتراضي)</option></select>
             </div>
             <div class="flex flex-wrap gap-2">
               <input id="wb-gemini-key" type="password" autocomplete="off" placeholder="Gemini API Key (لا يتم حفظه)" class="min-w-[220px] flex-1 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-mono" />
