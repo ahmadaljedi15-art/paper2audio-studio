@@ -742,6 +742,58 @@ const IllustrationEngineV3 = {
 };
 
 // ---------- 2. Full AI Scene & Custom SVG Director (Gemini-Powered) ----------
+// ---------- Unified BiDi & Punctuation Text Engine ----------
+const WB3_TextEngine = {
+  isArabic(text) {
+    return /[\u0600-\u06FF]/.test(String(text || ''));
+  },
+  clean(text) {
+    return String(text || '')
+      .replace(/\s+([.,!?;:»”’)\]])/g, '$1')
+      .replace(/([«“‘(\[])\s+/g, '$1')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  },
+  applyDirection(ctx, text, align = 'center') {
+    const ar = this.isArabic(text);
+    ctx.direction = ar ? 'rtl' : 'ltr';
+    if (align === 'start') ctx.textAlign = ar ? 'right' : 'left';
+    else if (align === 'end') ctx.textAlign = ar ? 'left' : 'right';
+    else ctx.textAlign = align;
+    return ar;
+  },
+  wrap(ctx, text, maxW, font, maxLines = 4) {
+    const cleanText = this.clean(text);
+    if (!cleanText) return [];
+    ctx.font = font;
+    // Keep trailing punctuation attached to its word token
+    const tokens = cleanText.split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = '';
+    for (const tok of tokens) {
+      const test = cur ? `${cur} ${tok}` : tok;
+      if (ctx.measureText(test).width > maxW && cur) {
+        lines.push(cur);
+        cur = tok;
+        if (lines.length >= maxLines - 1) break;
+      } else {
+        cur = test;
+      }
+    }
+    if (cur && lines.length < maxLines) lines.push(cur);
+    return lines;
+  }
+};
+
+// ---------- Unified Visual Design System (5 Named Output Presets) ----------
+const WB3_DESIGN_STYLES = {
+  classic_whiteboard: { label: 'Classic Whiteboard', hand: true, cardBg: '#FFFFFF', lineWidth: 3.2, radius: 16, accent: '#1E3A5F' },
+  modern_educational: { label: 'Modern Educational', hand: true, cardBg: '#F8FAFC', lineWidth: 2.8, radius: 22, accent: '#4F46E5' },
+  minimal_hand_drawn: { label: 'Minimal Hand Drawn', hand: true, cardBg: '#FFFEFB', lineWidth: 3.6, radius: 12, accent: '#334155' },
+  professional_explainer: { label: 'Professional Explainer', hand: false, cardBg: '#FFFFFF', lineWidth: 2.6, radius: 20, accent: '#0F766E' },
+  hybrid_whiteboard: { label: 'Hybrid Whiteboard', hand: true, cardBg: '#FFFFFF', lineWidth: 3.0, radius: 18, accent: '#B45309' }
+};
+
 function WB3_limitWords(str, maxWords = 4) {
   const clean = String(str || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!clean) return '';
@@ -1182,7 +1234,8 @@ const ArtDirectorV3 = {
   detectSceneType(text, idx, prevType) {
     const t = String(text || '').toLowerCase();
     let candidate = 'illustrated_concept';
-    if (/\b(vs|versus|unlike|contrast|compared to|on the other hand)\b|مقارنة|مقابل|بينما/.test(t)) candidate = 'comparison_before_after';
+    if (/\b(vs|versus|unlike|contrast|compared to|whereas|successful|unsuccessful|instead of|on the other hand)\b|مقارنة|مقابل|بينما|الناجح/.test(t)) candidate = 'comparison_before_after';
+    else if (/\b(procrastinat|habit|discipline|distract|focus|delay|routine|consistency|atomic)\b|تسويف|عادة|انضباط|تشتت|تركيز|روتين/.test(t)) candidate = 'visual_metaphor';
     else if (/\b(\d{4}|century|era|timeline|history|decade|ancient|modern)\b|تاريخ|عام|سنة/.test(t)) candidate = 'timeline_sequence';
     else if (/\b(\d+%|\$\d+|percent|billion|million|growth|increase|data|statistics|rate)\b|نسبة|زيادة|بيانات/.test(t)) candidate = 'chart_data';
     else if (/\b(step|first|second|third|next|finally|how to|process|stage)\b|خطوة|أولاً|ثانياً|مرحلة/.test(t)) candidate = 'step_by_step';
@@ -1251,7 +1304,7 @@ const ArtDirectorV3 = {
       const secondaryAccent = ['#0EA5E9', '#D97706', '#059669', '#7C3AED', '#E11D48'][(idx || 0) % 5];
 
       if (aiLayout === 'typography_quote') {
-        const quote = String(scene.aiHeadlineText || scene.aiMainIdea || scene.text || '').trim().slice(0, 120);
+        const quote = WB3_TextEngine.clean(scene.aiHeadlineText || scene.aiMainIdea || scene.text || '').slice(0, 130);
         elements.push({
           id: 'ai_quote',
           kind: 'hero_quote',
@@ -1267,7 +1320,7 @@ const ArtDirectorV3 = {
         });
       } else if (aiLayout === 'big_stat') {
         const statVal = String(scene.aiStatValue || '').trim() || (String(scene.text || '').match(/\d+%?|\d+x|\$\d+/i)?.[0] || '1%');
-        const desc = String(scene.aiHeadlineText || scene.aiMainIdea || scene.text || '').trim().slice(0, 96);
+        const desc = WB3_TextEngine.clean(scene.aiHeadlineText || scene.aiMainIdea || scene.text || '').slice(0, 108);
         elements.push({
           id: 'ai_stat',
           kind: 'big_stat',
@@ -2356,6 +2409,7 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
       const totalH = lines.length * lh;
       const startY = elItem.y + elItem.h / 2 - totalH / 2 + lh * 0.5 + 14;
       ctx.font = font;
+      WB3_TextEngine.applyDirection(ctx, elItem.text, 'center');
       ctx.fillStyle = textInk;
       const revealCount = isPreview ? lines.length : Math.ceil(lines.length * wbClamp((p - 0.1) / 0.7));
       lines.slice(0, Math.max(1, revealCount)).forEach((ln, li) => {
@@ -2393,12 +2447,14 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
       // Giant KPI number
       ctx.font = '800 132px "Inter", "Cairo", sans-serif';
       ctx.fillStyle = itemColor;
+      ctx.direction = 'ltr';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(elItem.statValue || ''), cx, cy);
       // Explanation line below
       const descFont = '700 34px "Cairo", "Inter", sans-serif';
       ctx.font = descFont;
+      WB3_TextEngine.applyDirection(ctx, elItem.text, 'center');
       ctx.fillStyle = textInk;
       const words = String(elItem.text || '').split(/\s+/).filter(Boolean);
       const lines = [];
@@ -2431,12 +2487,13 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
       ctx.roundRect(elItem.x + 24, elItem.y + 24, elItem.w - 48, 52, 14);
       ctx.fill();
       ctx.font = '800 28px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, elItem.badge || '', 'center');
       ctx.fillStyle = '#FFFFFF';
-      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(elItem.badge || ''), elItem.x + elItem.w / 2, elItem.y + 50);
       // Body text wrapped cleanly
       ctx.font = '600 30px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, elItem.text || '', 'center');
       ctx.fillStyle = textInk;
       const words = String(elItem.text || '').split(/\s+/).filter(Boolean);
       const lines = [];
@@ -2476,6 +2533,7 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
       ctx.fillText(String(elItem.stepNum || '1'), elItem.x + elItem.w / 2, elItem.y + 48);
       // Step label wrapped
       ctx.font = '700 26px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, elItem.text || '', 'center');
       ctx.fillStyle = textInk;
       const words = String(elItem.text || '').split(/\s+/).filter(Boolean);
       const lines = [];
@@ -2503,21 +2561,27 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
       ctx.roundRect(elItem.x, elItem.y, elItem.w, elItem.h, 16);
       ctx.fill();
       ctx.stroke();
-      // Left/right number badge
+      const _bClean = WB3_TextEngine.clean(elItem.text || '');
+      const _bAr = WB3_TextEngine.isArabic(_bClean);
+      const badgeX = _bAr ? (elItem.x + elItem.w - 48) : (elItem.x + 48);
       ctx.fillStyle = itemColor;
       ctx.beginPath();
-      ctx.arc(elItem.x + 48, elItem.y + elItem.h / 2, 22, 0, Math.PI * 2);
+      ctx.arc(badgeX, elItem.y + elItem.h / 2, 22, 0, Math.PI * 2);
       ctx.fill();
       ctx.font = '800 24px "Inter", sans-serif';
+      ctx.direction = 'ltr';
       ctx.fillStyle = '#FFFFFF';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(elItem.stepNum || '1'), elItem.x + 48, elItem.y + elItem.h / 2);
-      // Point text
-      ctx.font = '700 29px "Cairo", "Inter", sans-serif';
+      ctx.fillText(String(elItem.stepNum || '1'), badgeX, elItem.y + elItem.h / 2);
+      ctx.font = '700 28px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, _bClean, 'start');
       ctx.fillStyle = textInk;
-      ctx.textAlign = 'left';
-      ctx.fillText(String(elItem.text || ''), elItem.x + 90, elItem.y + elItem.h / 2);
+      const _bLines = WB3_TextEngine.wrap(ctx, _bClean, elItem.w - 118, ctx.font, 2);
+      const _bTextX = _bAr ? (elItem.x + elItem.w - 88) : (elItem.x + 88);
+      const _bLh = 34;
+      const _bStartY = elItem.y + elItem.h / 2 - ((_bLines.length - 1) * _bLh) / 2;
+      _bLines.forEach((ln, li) => ctx.fillText(ln, _bTextX, _bStartY + li * _bLh));
       ctx.restore();
     } else if (elItem.kind === 'connector' || elItem.kind === 'divider') {
       ctx.save();
@@ -2649,14 +2713,18 @@ function WB3_renderScenePlan(ctx, scene, t, opts = {}) {
   ctx.restore();
   if (state.wbShowSubs) { ctx.save(); ctx.scale(S, S); drawSubtitleBar(ctx, scene, t); ctx.restore(); }
   const live = opts.hand && t < 0.985 ? liveTip : null;
-  if (opts.hand && state.wbShowHand !== false) WB3_drawHandWithAngle(ctx, live);
+  const _dsCfg = (typeof WB3_DESIGN_STYLES !== 'undefined' && WB3_DESIGN_STYLES[state.wbDesignPreset]) || null;
+  const _isPureCardLayout = plan && ['typography_quote', 'big_stat', 'key_points'].includes(plan.layoutTemplate);
+  const _showHandNow = opts.hand && state.wbShowHand !== false && (!_dsCfg || _dsCfg.hand !== false) && !_isPureCardLayout;
+  if (_showHandNow) WB3_drawHandWithAngle(ctx, live);
   if (typeof SFX !== 'undefined' && SFX.pen) SFX.pen(live);
   return true;
 }
 
 function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
   if (!text || p <= 0) return null;
-  const arabic = /[\u0600-\u06FF]/.test(text);
+  text = WB3_TextEngine.clean(text);
+  const arabic = WB3_TextEngine.isArabic(text);
   const family = arabic ? '"Cairo", "Noto Naskh Arabic", sans-serif' : '"Patrick Hand", "Inter", sans-serif';
   let size = baseSize;
   ctx.save();

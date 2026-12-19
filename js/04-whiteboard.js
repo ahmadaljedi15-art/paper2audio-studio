@@ -926,8 +926,11 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
       }
 
       function writeText(ctx, str, cx, baseline, font, size, color, p) {
+        str = String(str || '').replace(/\s+([.,!?;:»”’)\]])/g, '$1').replace(/([«“‘(\[])\s+/g, '$1').trim();
+        const _wtAr = /[\u0600-\u06FF]/.test(str);
         ctx.font = font;
-        ctx.textAlign = 'left';
+        ctx.direction = _wtAr ? 'rtl' : 'ltr';
+        ctx.textAlign = 'center';
         ctx.textBaseline = 'alphabetic';
         const w = ctx.measureText(str).width;
         const left = cx - w / 2;
@@ -935,7 +938,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
         ctx.save();
         if (p < 1) { ctx.beginPath(); ctx.rect(left - 8, baseline - size * 1.2, (w + 16) * p, size * 1.7); ctx.clip(); }
         ctx.fillStyle = color;
-        ctx.fillText(str, left, baseline);
+        ctx.fillText(str, cx, baseline);
         ctx.restore();
         return p < 1 ? devPt(ctx, left + w * p, baseline - size * 0.28) : null;
       }
@@ -1074,7 +1077,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
 
       function drawBoardTitle(ctx, board, p) {
         const rawTitle = board.title || 'Key Ideas';
-        const str = (typeof WB3_limitWords === 'function') ? WB3_limitWords(rawTitle, 4) : rawTitle;
+        const str = ((typeof WB3_limitWords === 'function') ? WB3_limitWords(rawTitle, 4) : rawTitle).replace(/\s+([.,!?;:])/g, '$1');
         let size = 56;
         const family = '"Caveat", "Patrick Hand", cursive';
         ctx.font = `700 ${size}px ${family}`;
@@ -1115,13 +1118,30 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
       }
 
       function drawArrow(ctx, x1, x2, y, p, seed) {
+        const dx = x2 - x1;
+        const dist = Math.abs(dx) || 1;
+        const cx = (x1 + x2) / 2;
+        const cy = y - Math.min(22, dist * 0.14);
         const pts = [];
-        for (let i = 0; i <= 12; i++) pts.push({ x: x1 + ((x2 - x1) * i) / 12, y: y - Math.sin((Math.PI * i) / 12) * 9 });
-        let tip = strokePolyProgress(ctx, pts, wbClamp(p / 0.8));
-        const hp = wbClamp((p - 0.78) / 0.22);
+        const segs = 18;
+        for (let i = 0; i <= segs; i++) {
+          const u = i / segs, mu = 1 - u;
+          pts.push({
+            x: mu * mu * x1 + 2 * mu * u * cx + u * u * x2,
+            y: mu * mu * y + 2 * mu * u * cy + u * u * y
+          });
+        }
+        let tip = strokePolyProgress(ctx, pts, wbClamp(p / 0.82));
+        const hp = wbClamp((p - 0.76) / 0.24);
         if (hp > 0) {
-          const e = pts[pts.length - 1];
-          const t2 = strokePolyProgress(ctx, [{ x: e.x - 18, y: e.y - 12 }, e, { x: e.x - 18, y: e.y + 12 }], hp);
+          const ang = Math.atan2(y - cy, x2 - cx);
+          const hl = Math.max(11, Math.min(16, dist * 0.22));
+          const spread = 0.44;
+          const t2 = strokePolyProgress(ctx, [
+            { x: x2 - hl * Math.cos(ang - spread), y: y - hl * Math.sin(ang - spread) },
+            { x: x2, y },
+            { x: x2 - hl * Math.cos(ang + spread), y: y - hl * Math.sin(ang + spread) }
+          ], hp);
           if (t2) tip = t2;
         }
         return tip;
