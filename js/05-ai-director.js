@@ -857,7 +857,27 @@ const AIDirectorV3 = {
     }
     if (curChunk.trim()) textChunks.push(curChunk.trim());
 
-    const WB3_LAYOUT_TEMPLATES = ['hero_visual', 'typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points'];
+    const WB3_LAYOUT_TEMPLATES = ['freeform', 'hero_visual', 'typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points'];
+    const compElemSchema = {
+      type: 'OBJECT',
+      properties: {
+        kind: { type: 'STRING' },      // 'svg' | 'text' | 'stat' | 'arrow' | 'box' | 'badge' | 'divider'
+        query: { type: 'STRING' },     // English search phrase for SVG library (when kind === 'svg')
+        text: { type: 'STRING' },      // On-screen text, label, stat value, or badge number
+        subtext: { type: 'STRING' },   // Optional short caption below stat or box header
+        x: { type: 'NUMBER' },         // Normalized 0..1000
+        y: { type: 'NUMBER' },         // Normalized 0..1000
+        w: { type: 'NUMBER' },         // Normalized width 0..1000
+        h: { type: 'NUMBER' },         // Normalized height 0..1000
+        x2: { type: 'NUMBER' },        // End X for arrow/divider (0..1000)
+        y2: { type: 'NUMBER' },        // End Y for arrow/divider (0..1000)
+        size: { type: 'STRING' },      // 'sm' | 'md' | 'lg' | 'xl'
+        color: { type: 'STRING' },     // Optional hex color (#RRGGBB)
+        start: { type: 'NUMBER' },     // Reveal start 0..0.9
+        end: { type: 'NUMBER' }        // Reveal end 0.1..1.0
+      },
+      required: ['kind', 'x', 'y']
+    };
     const segSchema = {
       type: 'OBJECT',
       properties: {
@@ -871,19 +891,29 @@ const AIDirectorV3 = {
               sceneType: { type: 'STRING' },
               layoutTemplate: { type: 'STRING' },
               mainIdea: { type: 'STRING' },
-              headlineText: { type: 'STRING' },
-              statValue: { type: 'STRING' },
-              compareLeftTitle: { type: 'STRING' },
-              compareLeftText: { type: 'STRING' },
-              compareRightTitle: { type: 'STRING' },
-              compareRightText: { type: 'STRING' },
-              steps: { type: 'ARRAY', items: { type: 'STRING' } },
+              narrativePurpose: { type: 'STRING' },
+              visualMetaphor: { type: 'STRING' },
               viewerMessage: { type: 'STRING' },
               visualComposition: { type: 'STRING' },
+              hideTitle: { type: 'BOOLEAN' },
+              composition: { type: 'ARRAY', items: compElemSchema },
+              cameraBeats: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    tStart: { type: 'NUMBER' },
+                    tEnd: { type: 'NUMBER' },
+                    cx: { type: 'NUMBER' },
+                    cy: { type: 'NUMBER' },
+                    zoom: { type: 'NUMBER' }
+                  }
+                }
+              },
               searchQueries: { type: 'ARRAY', items: { type: 'STRING' } },
               labels: { type: 'ARRAY', items: { type: 'STRING' } }
             },
-            required: ['narrationText', 'sceneType', 'layoutTemplate', 'mainIdea', 'viewerMessage', 'visualComposition', 'searchQueries', 'labels']
+            required: ['narrationText', 'sceneType', 'layoutTemplate', 'mainIdea', 'viewerMessage', 'visualComposition', 'composition', 'searchQueries', 'labels']
           }
         }
       },
@@ -900,33 +930,45 @@ const AIDirectorV3 = {
       }
       const prevSceneType = allSegScenes.length ? allSegScenes[allSegScenes.length - 1].sceneType : '';
       const prevLayout = allSegScenes.length ? (allSegScenes[allSegScenes.length - 1].layoutTemplate || '') : '';
-      const segPrompt = `You are an elite YouTube Explainer & Whiteboard Art Director (combining the best of Vox, Ali Abdaal, Kurzgesagt, and RSA Animate).
-You have FULL creative freedom to design each scene so the video feels dynamic, editorial, and deeply engaging — NEVER repetitive!
-Break EVERY sentence in the script part below into coherent, self-contained visual scenes (each 1-3 sentences, 5-12 seconds of narration).
-CRITICAL: Do NOT summarize, skip, or shorten the script! Every single idea and sentence in this part MUST appear in narrationText across your scenes.
-Art Direction Brief: ${brief || 'Clear, engaging educational storytelling'}.${repoVocabHint}${prevSceneType ? `\nPrevious sceneType was "${prevSceneType}" and previous layoutTemplate was "${prevLayout}" — vary BOTH.` : ''}
+      const segPrompt = `You are an elite, autonomous AI Creative Director & Visual Storyteller for educational YouTube whiteboard videos (think Vox, Kurzgesagt, Ali Abdaal, RSA Animate).
+You have FULL CREATIVE AUTHORITY — stop thinking in rigid templates! NEVER make every scene "title + 1 image + 2 words".
+Before designing each scene, ask: "If I were a master art director explaining this exact idea visually so the viewer understands and remembers it forever, what would I draw, compose, arrange, and animate?"
 
-${visualNotes.length && cIdx === 0 ? `Director Visual Notes (use for searchQueries ONLY, do NOT put in narrationText): ${visualNotes.join(' | ')}
+CRITICAL SCRIPT RULE:
+- Break EVERY sentence in the script part below into coherent visual scenes (1-3 sentences each, 5-12s narration).
+- Do NOT summarize, skip, or drop sentences from the script! Every idea MUST appear in narrationText exactly as written (strip timestamps like [09:00 - 10:45] and [Visual Note: ...]).
+- Separate Narration (what viewer HEARS in narrationText) from Visuals (what viewer SEES in composition). Do NOT dump whole narration sentences onto the canvas!
+
+Art Direction Brief: ${brief || 'Clear, memorable, cinematic educational storytelling'}.${repoVocabHint}${prevSceneType ? `
+Previous sceneType was "${prevSceneType}". Choose a DIFFERENT composition and visual rhythm for the next scene.` : ''}
+
+${visualNotes.length && cIdx === 0 ? `Director Visual Notes (inspiration ONLY, do NOT put in narrationText): ${visualNotes.join(' | ')}
 ` : ''}SCRIPT PART (${cIdx + 1}/${textChunks.length}):
 ${textChunks[cIdx]}
 
 Return JSON ONLY matching the schema.
 
-LAYOUT TEMPLATES (layoutTemplate) — mix them freely based on what explains the sentence BEST:
-1. "hero_visual" — Best when an illustration/scene genuinely helps visualize the action or concept. Put concrete searchQueries & 1-2 short labels.
-2. "typography_quote" — NO DRAWING! Use for powerful statements, rules, hooks, book quotes, or dramatic emphasis. Fill "headlineText" (6 to 14 impactful words).
-3. "big_stat" — NO DRAWING! Use whenever a number, percentage, multiplier, or timeframe stands out (e.g. "1%", "37x", "80/20", "21 Days"). Fill "statValue" and "headlineText" (short explanation).
-4. "split_compare" — NO DRAWING! Use for contrasts, Before vs After, Myth vs Fact, Old vs New, Good vs Bad. Fill "compareLeftTitle", "compareLeftText", "compareRightTitle", "compareRightText".
-5. "process_steps" — NO DRAWING! Use for sequential workflows, cause->effect chains, or 2-4 steps linked by smooth curved arrows. Fill "steps" (array of 2 to 4 concise step phrases, 2-5 words each).
-6. "key_points" — NO DRAWING! Use for lists, takeaways, principles, or recap points. Fill "steps" (array of 2 to 4 concise takeaway phrases, 3-7 words each).
+FREEFORM CANVAS CHOREOGRAPHY — DESIGN EVERY SCENE FROM SCRATCH in "composition" (coordinate space: X=0..1000 left-to-right, Y=0..1000 top-to-bottom; keep safe margins X: 55..945, Y: 165..920 when hideTitle=false, or Y: 80..920 when hideTitle=true):
+Set layoutTemplate = "freeform" and build "composition" using 1 to 7 purposeful elements chosen freely:
+- kind: "svg" → Real illustration from the SVG library! Set "query" (2-4 concrete English words matching real-world objects/actions, e.g. "stressed man laptop desk", "wall clock time", "growing tree seed", "person climbing stairs"). You MAY combine 2 or 3 DIFFERENT SVGs in one scene to build true storytelling (e.g., person + distraction + clock)!
+- kind: "arrow" → Smooth curved Bezier connector from (x, y) to (x2, y2). Connect elements edge-to-edge cleanly (never cut through the center of an SVG or text).
+- kind: "text" → Optional concise label, headline, or quote at (x, y, w, h). Set size: "sm"|"md"|"lg"|"xl". Omit text entirely when visuals speak clearly!
+- kind: "stat" → Bold focal number/metric (e.g. "1%", "37x", "80/20") with optional "subtext" caption.
+- kind: "box" → Soft translucent grouping frame/zone behind a sub-idea (put BEFORE the elements inside it in the array so it draws behind them).
+- kind: "badge" → Numbered step circle ("1", "2", "3") at center (x, y).
+- kind: "divider" → Subtle dashed line from (x, y) to (x2, y2) for contrasts/splits.
 
-Creative Rules:
-- Never use the same layoutTemplate twice in a row. Aim for ~35-55% visual scenes ("hero_visual") and ~45-65% typographic/structural scenes ("typography_quote", "big_stat", "split_compare", "process_steps", "key_points") so the video feels professionally edited and never cluttered!
-- Never use the same sceneType twice in a row. sceneType must be one of: ${WB3_SCENE_TYPES.join(', ')}.
-- For "hero_visual", pick concrete subjects that genuinely EXPLAIN the idea, NEVER generic lightbulbs/puzzle pieces.
-- Keep narrationText exact from the cleaned script above (never include timestamps or [Visual Note: ...]) so voiceover stays synced.
-- Keep mainIdea concise (2 to 5 words). For "hero_visual", keep labels 1 to 3 words each. For text-only templates, write crisp, natural, punchy copy.
-- In searchQueries, provide 2 to 4 concrete English search phrases for "hero_visual" (for non-drawing templates, put [] or 1 optional keyword).`;
+Timing rules:
+- Each element has "start" (0.0 to 0.85) and "end" (start+0.12 to 1.0) so elements reveal in a logical storytelling sequence synced to the voiceover (problem first → arrow → cause/solution!).
+- Use "hideTitle": true on dramatic full-canvas storytelling scenes, quotes, or big stats so the scene truly breaks free of the header bar!
+- Use "cameraBeats" (optional, 1-2 beats) to gently zoom into the focal element (zoom 1.06..1.18, cx/cy in 0..1000).
+
+ANTI-TEMPLATE MANDATE:
+- Combine multiple SVGs in storytelling scenes (e.g. procrastination = distracted person + clock + unfinished checklist + arrow).
+- Mix visual scenes, multi-SVG scenes, clean diagram scenes, dramatic typographic quote scenes (NO svg), giant stat scenes (NO svg), and split visual comparisons naturally across the script.
+- Use visual metaphors (seed→tree for growth, stairs for discipline, tangle→straight line for clarity).
+- NEVER repeat the exact same spatial layout in two consecutive scenes.
+- Keep mainIdea concise (2-5 words) and searchQueries populated with 2-4 concrete English phrases (backup fallback).`;
 
       const chunkRes = await this.callGemini(apiKey, model, segPrompt, segSchema, 0.25, 16384);
       if (chunkRes?.genre && cIdx === 0) detectedGenre = chunkRes.genre;
@@ -949,7 +991,61 @@ Creative Rules:
       const NO_SVG_LAYOUTS = new Set(['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points']);
       for (let i = 0; i < segData.scenes.length; i++) {
         const s = segData.scenes[i];
-        const lType = String(s.layoutTemplate || 'hero_visual').toLowerCase();
+        const lType = String(s.layoutTemplate || 'freeform').toLowerCase();
+        // TRUE FREEFORM COMPOSITION: resolve MULTIPLE distinct SVGs directly from the user's ~2,750 SVG library!
+        if (Array.isArray(s.composition) && s.composition.length > 0) {
+          if (onProgress) onProgress(`إخراج المشهد الحر ${i + 1} من ${segData.scenes.length} وتركيب عناصر المكتبة...`);
+          const resolvedComp = [];
+          const sceneUsedPaths = new Set();
+          let firstSvgMarkup = '';
+          let firstRepoPath = '';
+          let firstMatches = [];
+          for (const rawEl of s.composition.slice(0, 8)) {
+            if (!rawEl || !rawEl.kind) continue;
+            const kind = String(rawEl.kind).toLowerCase();
+            if (kind === 'svg' || kind === 'image' || kind === 'illustration') {
+              const qText = [rawEl.query || '', rawEl.text || '', ...(s.searchQueries || []).slice(0, 1)].join(' ').trim();
+              const scored = GitHubSceneRepo.searchWithScores(qText || s.mainIdea || '', 8);
+              const pick = scored.find(m => !sceneUsedPaths.has(m.item.p) && !usedPaths.has(m.item.p))
+                        || scored.find(m => !sceneUsedPaths.has(m.item.p))
+                        || scored[0];
+              if (pick && pick.score >= 2.2) {
+                sceneUsedPaths.add(pick.item.p);
+                usedPaths.add(pick.item.p);
+                const svgMarkup = (await GitHubSceneRepo.fetchSvg(pick.item.p)) || '';
+                if (svgMarkup) {
+                  if (!firstSvgMarkup) {
+                    firstSvgMarkup = svgMarkup;
+                    firstRepoPath = pick.item.p;
+                    firstMatches = scored.map(m => m.item);
+                  }
+                  resolvedComp.push({ ...rawEl, kind: 'svg', svgMarkup, repoSvgPath: pick.item.p });
+                  continue;
+                }
+              }
+              // If no strong SVG match in library, skip forcing an unrelated drawing (keep text caption if provided)
+              if (rawEl.text) {
+                resolvedComp.push({ ...rawEl, kind: 'text', size: rawEl.size || 'md' });
+              }
+            } else {
+              resolvedComp.push({ ...rawEl, kind });
+            }
+          }
+          if (resolvedComp.length > 0) {
+            prefilledScenes[i] = {
+              ...s,
+              layoutTemplate: 'freeform',
+              mainIdea: WB3_limitWords(s.mainIdea, 5),
+              svgMarkup: firstSvgMarkup,
+              repoSvgPath: firstRepoPath,
+              repoMatches: firstMatches,
+              aiComposition: resolvedComp,
+              timedLabels: [],
+              cameraBeats: Array.isArray(s.cameraBeats) ? s.cameraBeats : []
+            };
+            continue;
+          }
+        }
         if (NO_SVG_LAYOUTS.has(lType)) {
           prefilledScenes[i] = {
             ...s,
@@ -995,7 +1091,28 @@ Creative Rules:
         onProgress(`توليد رسم SVG مخصص عبر Gemini لـ ${scenesNeedingCustomSvg.length} مشاهد بدون تطابق قوي في المكتبة...`);
       }
     } else {
-      segData.scenes.forEach((s, i) => scenesNeedingCustomSvg.push({ origIdx: i, scene: s, repoMatches: [] }));
+      segData.scenes.forEach((s, i) => {
+        const comp = Array.isArray(s.composition) ? s.composition : [];
+        const hasSvgNeed = comp.some(e => ['svg', 'image', 'illustration'].includes(String(e?.kind || '').toLowerCase()));
+        if (comp.length && !hasSvgNeed) {
+          prefilledScenes[i] = {
+            ...s,
+            layoutTemplate: 'freeform',
+            mainIdea: WB3_limitWords(s.mainIdea, 5),
+            svgMarkup: '',
+            repoSvgPath: '',
+            repoMatches: [],
+            aiComposition: comp,
+            timedLabels: [],
+            cameraBeats: Array.isArray(s.cameraBeats) ? s.cameraBeats : []
+          };
+        } else {
+          scenesNeedingCustomSvg.push({ origIdx: i, scene: s, repoMatches: [] });
+        }
+      });
+      if (!scenesNeedingCustomSvg.length) {
+        return { genre: segData.genre || 'educational', scenes: prefilledScenes };
+      }
     }
 
     // Generate Custom Hand-Drawn SVG Artwork + Choreographed Timing only for scenes without a strong repo match
@@ -1295,6 +1412,130 @@ const ArtDirectorV3 = {
 
   buildScenePlan(scene, idx, total, prevType, W = 1280, H = 720) {
     const unifiedStyleMode = (typeof state !== 'undefined' && state.wbUnifiedVisualStyle) ? state.wbUnifiedVisualStyle : 'auto';
+    // TRUE FREEFORM AI COMPOSITION ENGINE — bypasses ALL hardcoded templates!
+    if (Array.isArray(scene.aiComposition) && scene.aiComposition.length > 0 && unifiedStyleMode !== 'vector_only') {
+      const clamp01 = (v, fb = 0) => Math.max(0, Math.min(1, Number.isFinite(Number(v)) ? Number(v) : fb));
+      const scaleX = (v) => (Math.max(0, Math.min(1000, Number(v) || 0)) / 1000) * W;
+      const scaleY = (v) => (Math.max(0, Math.min(1000, Number(v) || 0)) / 1000) * H;
+      const accent = scene.accent || '#4F46E5';
+      const elements = [];
+
+      scene.aiComposition.forEach((raw, k) => {
+        if (!raw || !raw.kind) return;
+        const kind = String(raw.kind).toLowerCase();
+        const start = clamp01(raw.start, Math.min(0.75, k * 0.14));
+        const end = Math.max(Math.min(1, start + 0.10), clamp01(raw.end, Math.min(0.96, start + 0.28)));
+        const color = /^#[0-9a-f]{6}$/i.test(raw.color || '') ? raw.color : accent;
+
+        if (kind === 'svg' && raw.svgMarkup && WB3_parseCustomSvg(raw.svgMarkup)) {
+          const ew = Math.max(120, Math.min(W * 0.88, scaleX(raw.w || 340)));
+          const eh = Math.max(120, Math.min(H * 0.78, scaleY(raw.h || 420)));
+          const ex = Math.max(24, Math.min(W - ew - 24, scaleX(raw.x)));
+          const ey = Math.max(scene.aiHideTitle ? 36 : 112, Math.min(H - eh - 28, scaleY(raw.y)));
+          elements.push({
+            id: `ff_svg_${k}`,
+            kind: 'ai_svg',
+            svgMarkup: raw.svgMarkup,
+            x: ex, y: ey, w: ew, h: eh,
+            start, end, color
+          });
+          if (raw.text) {
+            const lw = Math.max(180, Math.min(ew + 60, 380));
+            const ly = Math.min(H - 60, ey + eh + 8);
+            elements.push({
+              id: `ff_svglbl_${k}`,
+              kind: 'free_text',
+              text: String(raw.text).slice(0, 60),
+              size: 'sm',
+              x: ex + ew / 2 - lw / 2, y: ly, w: lw, h: 48,
+              start: Math.min(0.9, start + 0.12), end: Math.min(0.98, end + 0.08),
+              color: '#0F172A'
+            });
+          }
+        } else if (kind === 'arrow' || kind === 'divider') {
+          elements.push({
+            id: `ff_${kind}_${k}`,
+            kind,
+            x: scaleX(raw.x),
+            y: scaleY(raw.y),
+            x2: scaleX(raw.x2 != null ? raw.x2 : (Number(raw.x) || 0) + 160),
+            y2: scaleY(raw.y2 != null ? raw.y2 : raw.y),
+            start, end, color
+          });
+        } else if (kind === 'text') {
+          const ew = Math.max(140, Math.min(W * 0.88, scaleX(raw.w || 360)));
+          const eh = Math.max(54, Math.min(H * 0.65, scaleY(raw.h || 110)));
+          const ex = Math.max(24, Math.min(W - ew - 24, scaleX(raw.x)));
+          const ey = Math.max(scene.aiHideTitle ? 36 : 112, Math.min(H - eh - 24, scaleY(raw.y)));
+          elements.push({
+            id: `ff_txt_${k}`,
+            kind: 'free_text',
+            text: String(raw.text || '').slice(0, 140),
+            size: raw.size || 'md',
+            x: ex, y: ey, w: ew, h: eh,
+            start, end, color
+          });
+        } else if (kind === 'stat') {
+          const ew = Math.max(220, Math.min(W * 0.72, scaleX(raw.w || 420)));
+          const eh = Math.max(160, Math.min(H * 0.56, scaleY(raw.h || 280)));
+          const ex = Math.max(24, Math.min(W - ew - 24, scaleX(raw.x)));
+          const ey = Math.max(scene.aiHideTitle ? 40 : 116, Math.min(H - eh - 28, scaleY(raw.y)));
+          elements.push({
+            id: `ff_stat_${k}`,
+            kind: 'big_stat',
+            statValue: String(raw.text || '').slice(0, 16),
+            text: String(raw.subtext || '').slice(0, 96),
+            x: ex, y: ey, w: ew, h: eh,
+            start, end, color
+          });
+        } else if (kind === 'box') {
+          const ew = Math.max(120, Math.min(W * 0.9, scaleX(raw.w || 320)));
+          const eh = Math.max(90, Math.min(H * 0.78, scaleY(raw.h || 240)));
+          const ex = Math.max(20, Math.min(W - ew - 20, scaleX(raw.x)));
+          const ey = Math.max(scene.aiHideTitle ? 30 : 108, Math.min(H - eh - 24, scaleY(raw.y)));
+          elements.push({
+            id: `ff_box_${k}`,
+            kind: 'free_box',
+            text: String(raw.text || raw.subtext || '').slice(0, 48),
+            x: ex, y: ey, w: ew, h: eh,
+            start, end, color
+          });
+        } else if (kind === 'badge') {
+          elements.push({
+            id: `ff_badge_${k}`,
+            kind: 'free_badge',
+            text: String(raw.text || k + 1).slice(0, 4),
+            x: Math.max(36, Math.min(W - 36, scaleX(raw.x))),
+            y: Math.max(scene.aiHideTitle ? 36 : 116, Math.min(H - 36, scaleY(raw.y))),
+            w: 52, h: 52,
+            start, end, color
+          });
+        }
+      });
+
+      if (elements.length > 0) {
+        const cameraBeats = (scene.aiCameraBeats || []).map(b => ({
+          tStart: Number(b.tStart) || 0,
+          tEnd: Number(b.tEnd) || 1,
+          cx: ((Number(b.cx) || 500) / 1000) * W,
+          cy: ((Number(b.cy) || 500) / 1000) * H,
+          zoom: Math.max(1.0, Math.min(1.18, Number(b.zoom) || 1.08))
+        }));
+        const plan = {
+          isAiGenerated: true,
+          isFreeform: true,
+          sceneType: scene.v3TypeOverride || scene.aiSceneType || 'illustrated_concept',
+          layoutTemplate: 'freeform',
+          mainIdea: String(scene.aiMainIdea || scene.title || '').slice(0, 48),
+          viewerMessage: scene.narrationBeat || '',
+          elements,
+          cameraBeats
+        };
+        plan.quality = LayoutEngineV3.validateScenePlan(plan, W, H);
+        return plan;
+      }
+    }
+
     // Creative AI Director Templates (No-drawing typography, big stat, split compare, process steps, key points)
     const aiLayout = String(scene.aiLayoutTemplate || '').toLowerCase();
     const isAiStructured = ['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points'].includes(aiLayout);
@@ -2335,6 +2576,58 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
         ctx.fillText(elItem.label, elItem.x + elItem.w / 2, elItem.y + elItem.h / 2, elItem.w - 14);
       }
       ctx.restore();
+    } else if (elItem.kind === 'free_box') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.strokeStyle = itemColor;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(elItem.x, elItem.y, elItem.w, elItem.h, 20);
+      ctx.fill();
+      ctx.stroke();
+      if (elItem.text) {
+        ctx.font = '800 22px "Cairo", "Inter", sans-serif';
+        WB3_TextEngine.applyDirection(ctx, elItem.text, 'center');
+        ctx.fillStyle = itemColor;
+        ctx.fillText(WB3_TextEngine.clean(elItem.text), elItem.x + elItem.w / 2, elItem.y + 30);
+      }
+      ctx.restore();
+    } else if (elItem.kind === 'free_badge') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.3);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = itemColor;
+      ctx.beginPath();
+      ctx.arc(elItem.x, elItem.y, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = '800 24px "Inter", sans-serif';
+      ctx.direction = 'ltr';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(elItem.text || '1'), elItem.x, elItem.y);
+      ctx.restore();
+    } else if (elItem.kind === 'free_text') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.38);
+      const sizeMap = { sm: 24, md: 32, lg: 42, xl: 54 };
+      const fSize = sizeMap[elItem.size] || 32;
+      const cleanTxt = WB3_TextEngine.clean(elItem.text || '');
+      const ar = WB3_TextEngine.isArabic(cleanTxt);
+      const fam = ar ? '"Cairo", "Inter", sans-serif' : '"Inter", "Patrick Hand", sans-serif';
+      const font = `700 ${fSize}px ${fam}`;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      WB3_TextEngine.applyDirection(ctx, cleanTxt, 'center');
+      ctx.fillStyle = elItem.color || textInk;
+      const lines = WB3_TextEngine.wrap(ctx, cleanTxt, Math.max(100, elItem.w - 20), font, 4);
+      const lh = Math.round(fSize * 1.28);
+      const topY = elItem.y + elItem.h / 2 - ((lines.length - 1) * lh) / 2;
+      ctx.textBaseline = 'middle';
+      ctx.font = font;
+      lines.forEach((ln, li) => ctx.fillText(ln, elItem.x + elItem.w / 2, topY + li * lh));
+      ctx.restore();
     } else if (elItem.kind === 'label') {
       setTip(WB3_drawLabelText(ctx, elItem.label, elItem.x + elItem.w / 2, elItem.y + elItem.h / 2, elItem.w, 44, textInk, p));
     } else if (elItem.kind === 'arrow') {
@@ -2871,7 +3164,11 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
               aiTimedLabels: as.timedLabels || [],
               aiCameraBeats: as.cameraBeats || [],
               aiSceneType: as.sceneType,
-              aiLayoutTemplate: as.layoutTemplate || 'hero_visual',
+              aiLayoutTemplate: as.layoutTemplate || (Array.isArray(as.aiComposition) && as.aiComposition.length ? 'freeform' : 'hero_visual'),
+              aiComposition: Array.isArray(as.aiComposition) ? as.aiComposition : (Array.isArray(as.composition) ? as.composition : []),
+              aiHideTitle: !!as.hideTitle,
+              aiNarrativePurpose: as.narrativePurpose || '',
+              aiVisualMetaphor: as.visualMetaphor || '',
               aiHeadlineText: as.headlineText || '',
               aiStatValue: as.statValue || '',
               aiCompareLeftTitle: as.compareLeftTitle || '',
