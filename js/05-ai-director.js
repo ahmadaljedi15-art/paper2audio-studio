@@ -857,7 +857,7 @@ const AIDirectorV3 = {
     }
     if (curChunk.trim()) textChunks.push(curChunk.trim());
 
-    const WB3_LAYOUT_TEMPLATES = ['hero_visual', 'visual_bullets', 'typography_quote', 'big_stat', 'split_compare', 'process_steps', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'key_points', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'wrong_belief_cross', 'question_focus'];
+    const WB3_LAYOUT_TEMPLATES = ['hero_visual', 'visual_bullets', 'typography_quote', 'big_stat', 'split_compare', 'process_steps', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'key_points', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'wrong_belief_cross', 'question_focus', 'matrix_2x2', 'funnel_stages', 'stat_with_visual', 'quote_with_book', 'scale_balance', 'venn_overlap', 'visual_equation', 'bridge_gap', 'domino_effect', 'crossroads_fork'];
     const segSchema = {
       type: 'OBJECT',
       properties: {
@@ -929,6 +929,16 @@ LAYOUT TEMPLATES (layoutTemplate) — mix them freely based on what explains the
 13. "myth_vs_fact" — NO DRAWING! Use to bust a misconception or contrast wrong vs right mindset. Fill "compareLeftTitle" (short Myth label), "compareLeftText", "compareRightTitle" (short Fact label), "compareRightText".
 14. "wrong_belief_cross" — Dramatic bold red "X" crossed over a wrong belief/habit/excuse! Use when rejecting a harmful thought or common trap. Fill "headlineText" (short wrong belief, 3-8 words) and optionally "searchQueries" for an illustration to cross out.
 15. "question_focus" — Clean minimal graph-paper spotlight question! Use for pivotal hook questions or turning points (one strong question, 4-10 words). Fill "headlineText" (the exact question) and "mainIdea" (the 1-2 KEY words inside the question to highlight in crimson!).
+16. "matrix_2x2" — NO DRAWING! 2x2 Quadrant Matrix (e.g. Eisenhower Urgent/Important). Fill "steps" with exactly 4 concise quadrant labels (top-left, top-right, bottom-left, bottom-right; 2-5 words each).
+17. "funnel_stages" — NO DRAWING! Tapered Funnel filtering wide input down to result. Fill "steps" (3 or 4 concise stages ordered TOP widest → BOTTOM narrowest, 2-4 words each).
+18. "stat_with_visual" — Giant KPI stat + real SVG illustration side-by-side! Fill "statValue", "headlineText" (short caption), AND "searchQueries" (concrete English scene words).
+19. "quote_with_book" — NO DRAWING! Editorial quote card with book/author attribution pill. Fill "headlineText" (quote, 6-16 words) and "mainIdea" (Book title or Author name).
+20. "scale_balance" — NO DRAWING! Visual two-pan Balance Scale comparing trade-offs or competing forces. Fill "compareLeftTitle" (Left force), "compareLeftText", "compareRightTitle" (Right force), "compareRightText".
+21. "venn_overlap" — NO DRAWING! Two overlapping Venn circles highlighting shared sweet spot. Fill "compareLeftTitle" (Circle A), "compareRightTitle" (Circle B), and "headlineText" (the shared center concept, 1-3 words).
+22. "visual_equation" — NO DRAWING! Bold visual formula [A] + [B] = [Result]. Fill "steps" with exactly 3 short terms (term1, term2, result; 1-4 words each).
+23. "bridge_gap" — NO DRAWING! Current State ledge → stepped Bridge planks → Goal ledge. Fill "compareLeftTitle" (Current State), "compareRightTitle" (Goal), and "steps" (2 or 3 bridge step labels, 1-3 words each).
+24. "domino_effect" — NO DRAWING! Chain of falling/tilting dominoes showing compounding or chain reaction. Fill "steps" (3 to 5 concise domino labels in trigger order, 1-3 words each).
+25. "crossroads_fork" — NO DRAWING! Forking decision road leading from a starting point to two different outcomes. Fill "mainIdea" (Start/Choice), "compareLeftTitle" (Path A), "compareLeftText" (Outcome A), "compareRightTitle" (Path B), "compareRightText" (Outcome B).
 
 Creative Rules:
 - Never use the same layoutTemplate twice in a row. Aim for ~35-50% visual scenes ("hero_visual" or "visual_bullets") and ~50-65% structured diagrams/typography ("cycle_loop", "timeline_flow", "pyramid_levels", "process_steps", "split_compare", "big_stat", "typography_quote", "key_points") so the video feels professionally edited and never cluttered!
@@ -956,7 +966,7 @@ Creative Rules:
     const scenesNeedingCustomSvg = [];
     if (GitHubSceneRepo.items.length > 0) {
       const usedPaths = new Set();
-      const NO_SVG_LAYOUTS = new Set(['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'question_focus']);
+      const NO_SVG_LAYOUTS = new Set(['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'question_focus', 'matrix_2x2', 'funnel_stages', 'quote_with_book', 'scale_balance', 'venn_overlap', 'visual_equation', 'bridge_gap', 'domino_effect', 'crossroads_fork']);
       for (let i = 0; i < segData.scenes.length; i++) {
         const s = segData.scenes[i];
         const lType = String(s.layoutTemplate || 'hero_visual').toLowerCase();
@@ -1310,7 +1320,7 @@ const ArtDirectorV3 = {
 
     // Creative AI Director Templates (No-drawing typography, big stat, split compare, process steps, key points)
     const aiLayout = String(scene.aiLayoutTemplate || '').toLowerCase();
-    const isAiStructured = ['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'visual_bullets', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'wrong_belief_cross', 'question_focus'].includes(aiLayout);
+    const isAiStructured = ['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'visual_bullets', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'wrong_belief_cross', 'question_focus', 'matrix_2x2', 'funnel_stages', 'stat_with_visual', 'quote_with_book', 'scale_balance', 'venn_overlap', 'visual_equation', 'bridge_gap', 'domino_effect', 'crossroads_fork'].includes(aiLayout);
     if (isAiStructured) {
       const elements = [];
       const accent = scene.accent || '#4F46E5';
@@ -1771,6 +1781,163 @@ const ArtDirectorV3 = {
           gridBg: true,
           x: W * 0.08, y: H * 0.22, w: W * 0.84, h: H * 0.56,
           start: 0.05, end: 0.82, color: '#E11D48'
+        });
+      } else if (aiLayout === 'matrix_2x2') {
+        const raw = (scene.aiSteps && scene.aiSteps.length ? scene.aiSteps : (scene.bullets || [])).filter(Boolean);
+        const quads = raw.slice(0, 4);
+        while (quads.length < 4) quads.push(`Quadrant ${quads.length + 1}`);
+        const mx = W * 0.14, my = H * 0.22, mw = W * 0.72, mh = H * 0.62;
+        const cw = mw / 2, ch = mh / 2;
+        const qCols = ['#059669', '#D97706', '#0EA5E9', '#64748B'];
+        quads.forEach((q, k) => {
+          const col = k % 2, row = Math.floor(k / 2);
+          elements.push({
+            id: `ai_m2x2_${k}`,
+            kind: 'matrix_quad',
+            stepNum: String(k + 1),
+            text: String(q).trim().slice(0, 58),
+            x: mx + col * cw + 8,
+            y: my + row * ch + 8,
+            w: cw - 16,
+            h: ch - 16,
+            start: 0.05 + k * 0.18,
+            end: Math.min(0.96, 0.28 + k * 0.18),
+            color: qCols[k]
+          });
+        });
+      } else if (aiLayout === 'funnel_stages') {
+        const raw = (scene.aiSteps && scene.aiSteps.length ? scene.aiSteps : (scene.bullets || [])).filter(Boolean);
+        const stages = raw.slice(0, 4);
+        while (stages.length < 3) stages.push(`Stage ${stages.length + 1}`);
+        const count = stages.length;
+        const topY = H * 0.24, totalH = H * 0.58, gap = 12;
+        const tierH = (totalH - gap * (count - 1)) / count;
+        const fColors = ['#4F46E5', '#0EA5E9', '#0F766E', '#059669'];
+        stages.forEach((st, k) => {
+          const wTop = W * (0.72 - k * (0.42 / count));
+          const wBot = W * (0.72 - (k + 1) * (0.42 / count));
+          elements.push({
+            id: `ai_fn_${k}`,
+            kind: 'funnel_tier',
+            stepNum: String(k + 1),
+            text: String(st).trim().slice(0, 42),
+            wTop, wBot,
+            cx: W / 2,
+            x: W / 2 - wTop / 2,
+            y: topY + k * (tierH + gap),
+            w: wTop,
+            h: tierH,
+            start: 0.06 + k * (0.74 / count),
+            end: Math.min(0.96, 0.28 + k * (0.74 / count)),
+            color: fColors[k % fColors.length]
+          });
+        });
+      } else if (aiLayout === 'stat_with_visual') {
+        const hasSvg = !!(scene.aiSvgMarkup && WB3_parseCustomSvg(scene.aiSvgMarkup));
+        const statVal = String(scene.aiStatValue || '').trim() || (String(scene.text || '').match(/\d+%?|\d+x|\$\d+/i)?.[0] || '1%');
+        const desc = WB3_TextEngine.clean(scene.aiHeadlineText || scene.aiMainIdea || '').slice(0, 86);
+        if (hasSvg) {
+          const svgW = Math.min(W * 0.42, 490), svgH = Math.min(H * 0.58, 410);
+          elements.push({
+            id: 'ai_sv_svg', kind: 'ai_svg', svgMarkup: scene.aiSvgMarkup,
+            x: 62, y: Math.max(132, (H - svgH) / 2 + 22), w: svgW, h: svgH,
+            start: 0.0, end: 0.56
+          });
+          elements.push({
+            id: 'ai_sv_stat', kind: 'big_stat',
+            statValue: statVal.slice(0, 14), text: desc,
+            x: 62 + svgW + 34, y: H * 0.26, w: W - (62 + svgW + 34) - 56, h: H * 0.50,
+            start: 0.34, end: 0.88, color: accent
+          });
+        } else {
+          elements.push({
+            id: 'ai_sv_stat_fb', kind: 'big_stat',
+            statValue: statVal.slice(0, 16), text: desc,
+            x: W * 0.12, y: H * 0.22, w: W * 0.76, h: H * 0.58,
+            start: 0.06, end: 0.85, color: accent
+          });
+        }
+      } else if (aiLayout === 'quote_with_book') {
+        const quote = WB3_TextEngine.clean(scene.aiHeadlineText || scene.aiMainIdea || scene.text || '').slice(0, 140);
+        const author = WB3_TextEngine.clean(scene.aiMainIdea || scene.narrationBeat || '').slice(0, 48);
+        elements.push({
+          id: 'ai_qb_0',
+          kind: 'book_quote',
+          text: quote,
+          author,
+          x: W * 0.10, y: H * 0.22, w: W * 0.80, h: H * 0.58,
+          start: 0.05, end: 0.85, color: accent
+        });
+      } else if (aiLayout === 'scale_balance') {
+        const lTitle = WB3_TextEngine.clean(scene.aiCompareLeftTitle || 'Option A').slice(0, 26);
+        const lText = WB3_TextEngine.clean(scene.aiCompareLeftText || '').slice(0, 62);
+        const rTitle = WB3_TextEngine.clean(scene.aiCompareRightTitle || 'Option B').slice(0, 26);
+        const rText = WB3_TextEngine.clean(scene.aiCompareRightText || '').slice(0, 62);
+        elements.push({
+          id: 'ai_scale_0',
+          kind: 'balance_scale_viz',
+          lTitle, lText, rTitle, rText,
+          x: W * 0.08, y: H * 0.24, w: W * 0.84, h: H * 0.58,
+          start: 0.05, end: 0.88, color: accent
+        });
+      } else if (aiLayout === 'venn_overlap') {
+        const lTitle = WB3_TextEngine.clean(scene.aiCompareLeftTitle || 'Mindset').slice(0, 24);
+        const rTitle = WB3_TextEngine.clean(scene.aiCompareRightTitle || 'Action').slice(0, 24);
+        const center = WB3_TextEngine.clean(scene.aiHeadlineText || scene.aiMainIdea || 'Results').slice(0, 22);
+        elements.push({
+          id: 'ai_venn_0',
+          kind: 'venn_viz',
+          lTitle, rTitle, center,
+          x: W * 0.12, y: H * 0.23, w: W * 0.76, h: H * 0.58,
+          start: 0.05, end: 0.88, color: accent
+        });
+      } else if (aiLayout === 'visual_equation') {
+        const raw = (scene.aiSteps && scene.aiSteps.length ? scene.aiSteps : (scene.bullets || [])).filter(Boolean);
+        const terms = raw.slice(0, 3);
+        while (terms.length < 3) terms.push(`Item ${terms.length + 1}`);
+        elements.push({
+          id: 'ai_eq_0',
+          kind: 'equation_viz',
+          terms: terms.map(t => WB3_TextEngine.clean(t).slice(0, 32)),
+          x: W * 0.06, y: H * 0.34, w: W * 0.88, h: H * 0.36,
+          start: 0.05, end: 0.90, color: accent
+        });
+      } else if (aiLayout === 'bridge_gap') {
+        const lTitle = WB3_TextEngine.clean(scene.aiCompareLeftTitle || 'Now').slice(0, 22);
+        const rTitle = WB3_TextEngine.clean(scene.aiCompareRightTitle || 'Goal').slice(0, 22);
+        const planks = (scene.aiSteps && scene.aiSteps.length ? scene.aiSteps : (scene.bullets || [])).filter(Boolean).slice(0, 3);
+        while (planks.length < 2) planks.push(`Step ${planks.length + 1}`);
+        elements.push({
+          id: 'ai_bridge_0',
+          kind: 'bridge_viz',
+          lTitle, rTitle,
+          planks: planks.map(t => WB3_TextEngine.clean(t).slice(0, 22)),
+          x: W * 0.06, y: H * 0.26, w: W * 0.88, h: H * 0.56,
+          start: 0.05, end: 0.90, color: accent
+        });
+      } else if (aiLayout === 'domino_effect') {
+        const raw = (scene.aiSteps && scene.aiSteps.length ? scene.aiSteps : (scene.bullets || [])).filter(Boolean);
+        const tiles = raw.slice(0, 5);
+        while (tiles.length < 3) tiles.push(`Step ${tiles.length + 1}`);
+        elements.push({
+          id: 'ai_dom_0',
+          kind: 'domino_viz',
+          tiles: tiles.map(t => WB3_TextEngine.clean(t).slice(0, 22)),
+          x: W * 0.07, y: H * 0.26, w: W * 0.86, h: H * 0.56,
+          start: 0.05, end: 0.92, color: accent
+        });
+      } else if (aiLayout === 'crossroads_fork') {
+        const startLbl = WB3_TextEngine.clean(scene.aiMainIdea || 'Decision').slice(0, 26);
+        const lTitle = WB3_TextEngine.clean(scene.aiCompareLeftTitle || 'Path A').slice(0, 24);
+        const lText = WB3_TextEngine.clean(scene.aiCompareLeftText || '').slice(0, 56);
+        const rTitle = WB3_TextEngine.clean(scene.aiCompareRightTitle || 'Path B').slice(0, 24);
+        const rText = WB3_TextEngine.clean(scene.aiCompareRightText || '').slice(0, 56);
+        elements.push({
+          id: 'ai_fork_0',
+          kind: 'crossroads_viz',
+          startLbl, lTitle, lText, rTitle, rText,
+          x: W * 0.07, y: H * 0.23, w: W * 0.86, h: H * 0.60,
+          start: 0.05, end: 0.90, color: accent
         });
       }
 
@@ -2614,9 +2781,9 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
     if (p <= 0) return;
     if (!isPreview && typeof SFX !== 'undefined' && state.wbSfx !== false) {
       const _cueKey = `${scene.i ?? 0}_${elItem.id || idx}`;
-      if (elItem.kind === 'big_stat' || elItem.kind === 'hero_quote' || elItem.kind === 'highlight_question' || elItem.kind === 'red_cross_overlay') {
+      if (elItem.kind === 'big_stat' || elItem.kind === 'hero_quote' || elItem.kind === 'highlight_question' || elItem.kind === 'red_cross_overlay' || elItem.kind === 'book_quote') {
         if (SFX.chime) SFX.chime(_cueKey);
-      } else if (['step_card', 'bullet_row', 'compare_card', 'cycle_node', 'timeline_node', 'pyramid_tier', 'wheel_diagram', 'cause_effect_col', 'myth_fact_card'].includes(elItem.kind)) {
+      } else if (['step_card', 'bullet_row', 'compare_card', 'cycle_node', 'timeline_node', 'pyramid_tier', 'wheel_diagram', 'cause_effect_col', 'myth_fact_card', 'matrix_quad', 'funnel_tier', 'balance_scale_viz', 'venn_viz', 'equation_viz', 'bridge_viz', 'domino_viz', 'crossroads_viz'].includes(elItem.kind)) {
         if (SFX.pop) SFX.pop(_cueKey, 0.92 + (idx % 4) * 0.09);
       }
     }
@@ -2879,7 +3046,7 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
       const topY = elItem.y + 104 + (elItem.h - 128 - (lines.length - 1) * 44) / 2;
       lines.forEach((ln, li) => ctx.fillText(ln, elItem.x + elItem.w / 2, topY + li * 44));
       ctx.restore();
-    } else if (elItem.kind === 'red_cross_overlay') {
+    } else if (elItem.kind === 'red_cross_overlay' || elItem.kind === 'book_quote') {
       // Bold dramatic semi-transparent red X stamp (Sha5bata signature!)
       ctx.save();
       ctx.strokeStyle = itemColor || '#DC2626';
@@ -2955,6 +3122,232 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
           ctx.fillText(ln, elItem.x + elItem.w / 2, y);
         }
       });
+      ctx.restore();
+    } else if (elItem.kind === 'matrix_quad') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      ctx.save(); ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = itemColor; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(elItem.x, elItem.y, elItem.w, elItem.h, 18); ctx.fill(); ctx.stroke();
+      // Top corner badge
+      ctx.fillStyle = itemColor;
+      ctx.beginPath(); ctx.arc(elItem.x + 34, elItem.y + 34, 18, 0, Math.PI * 2); ctx.fill();
+      ctx.font = '800 18px "Inter", sans-serif'; ctx.direction = 'ltr'; ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(elItem.stepNum || '1'), elItem.x + 34, elItem.y + 34);
+      const txt = WB3_TextEngine.clean(elItem.text || '');
+      ctx.font = '700 28px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, txt, 'center'); ctx.fillStyle = textInk;
+      const lines = WB3_TextEngine.wrap(ctx, txt, elItem.w - 44, ctx.font, 3);
+      lines.forEach((ln, li) => ctx.fillText(ln, elItem.x + elItem.w / 2, elItem.y + elItem.h / 2 + 10 + (li - (lines.length - 1) / 2) * 36));
+      ctx.restore();
+    } else if (elItem.kind === 'funnel_tier') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const cx = elItem.cx, wt = elItem.wTop / 2, wb = elItem.wBot / 2;
+      ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = itemColor;
+      ctx.beginPath();
+      ctx.moveTo(cx - wt, elItem.y); ctx.lineTo(cx + wt, elItem.y);
+      ctx.lineTo(cx + wb, elItem.y + elItem.h); ctx.lineTo(cx - wb, elItem.y + elItem.h);
+      ctx.closePath(); ctx.fill();
+      const txt = WB3_TextEngine.clean(elItem.text || '');
+      ctx.font = '800 26px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, txt, 'center'); ctx.fillStyle = '#FFFFFF'; ctx.textBaseline = 'middle';
+      ctx.fillText(txt, cx, elItem.y + elItem.h / 2, Math.max(120, elItem.wBot - 24));
+      ctx.restore();
+    } else if (elItem.kind === 'book_quote') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const cx = elItem.x + elItem.w / 2;
+      ctx.save(); ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#FCFBF7'; ctx.strokeStyle = itemColor; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(elItem.x, elItem.y, elItem.w, elItem.h, 24); ctx.fill(); ctx.stroke();
+      // Left accent spine bar
+      ctx.fillStyle = itemColor;
+      ctx.beginPath(); ctx.roundRect(elItem.x + 18, elItem.y + 32, 10, elItem.h - 64, 5); ctx.fill();
+      const q = WB3_TextEngine.clean(elItem.text || '');
+      ctx.font = '800 42px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, q, 'center'); ctx.fillStyle = textInk; ctx.textBaseline = 'middle';
+      const lines = WB3_TextEngine.wrap(ctx, `“${q}”`, elItem.w - 110, ctx.font, 4);
+      const topY = elItem.y + elItem.h * 0.42 - ((lines.length - 1) * 56) / 2;
+      lines.forEach((ln, li) => ctx.fillText(ln, cx, topY + li * 56));
+      if (elItem.author) {
+        const pillW = Math.min(elItem.w * 0.62, Math.max(220, elItem.author.length * 16 + 64));
+        ctx.fillStyle = itemColor;
+        ctx.beginPath(); ctx.roundRect(cx - pillW / 2, elItem.y + elItem.h - 86, pillW, 50, 999); ctx.fill();
+        ctx.font = '700 24px "Cairo", "Inter", sans-serif';
+        WB3_TextEngine.applyDirection(ctx, elItem.author, 'center'); ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(elItem.author, cx, elItem.y + elItem.h - 61);
+      }
+      ctx.restore();
+    } else if (elItem.kind === 'balance_scale_viz') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const cx = elItem.x + elItem.w / 2;
+      const baseY = elItem.y + elItem.h - 24;
+      const pivotY = elItem.y + 92;
+      const beamHalf = elItem.w * 0.36;
+      const tilt = (isPreview ? 1 : wbClamp(p / 0.85)) * -10;
+      ctx.save(); ctx.globalAlpha = alpha;
+      // Stand & triangle fulcrum
+      ctx.fillStyle = '#334155';
+      ctx.beginPath(); ctx.moveTo(cx - 56, baseY); ctx.lineTo(cx + 56, baseY); ctx.lineTo(cx, pivotY); ctx.closePath(); ctx.fill();
+      // Beam
+      ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - beamHalf, pivotY - tilt); ctx.lineTo(cx + beamHalf, pivotY + tilt); ctx.stroke();
+      ctx.fillStyle = itemColor; ctx.beginPath(); ctx.arc(cx, pivotY, 13, 0, Math.PI * 2); ctx.fill();
+      // Left & right pan cards
+      const drawPan = (px, py, title, body, col) => {
+        ctx.strokeStyle = '#64748B'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py + 48); ctx.stroke();
+        const pw = 290, ph = 180;
+        ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = col; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(px - pw / 2, py + 48, pw, ph, 18); ctx.fill(); ctx.stroke();
+        ctx.font = '800 26px "Cairo", "Inter", sans-serif';
+        WB3_TextEngine.applyDirection(ctx, title, 'center'); ctx.fillStyle = col; ctx.textBaseline = 'middle';
+        ctx.fillText(title, px, py + 92, pw - 26);
+        ctx.font = '600 22px "Cairo", "Inter", sans-serif';
+        WB3_TextEngine.applyDirection(ctx, body, 'center'); ctx.fillStyle = textInk;
+        const lines = WB3_TextEngine.wrap(ctx, body, pw - 32, ctx.font, 3);
+        lines.forEach((ln, li) => ctx.fillText(ln, px, py + 150 + (li - (lines.length - 1) / 2) * 28));
+      };
+      drawPan(cx - beamHalf, pivotY - tilt, elItem.lTitle, elItem.lText, '#64748B');
+      drawPan(cx + beamHalf, pivotY + tilt, elItem.rTitle, elItem.rText, itemColor);
+      ctx.restore();
+    } else if (elItem.kind === 'venn_viz') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const cx = elItem.x + elItem.w / 2, cy = elItem.y + elItem.h / 2;
+      const r = Math.min(200, elItem.h * 0.45);
+      const off = r * 0.62;
+      ctx.save(); ctx.globalAlpha = alpha;
+      // Circle A
+      ctx.fillStyle = 'rgba(79, 70, 229, 0.16)'; ctx.strokeStyle = '#4F46E5'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(cx - off, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Circle B
+      ctx.fillStyle = 'rgba(14, 165, 233, 0.16)'; ctx.strokeStyle = '#0EA5E9'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(cx + off, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.textBaseline = 'middle';
+      ctx.font = '800 28px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, elItem.lTitle, 'center'); ctx.fillStyle = '#3730A3';
+      ctx.fillText(elItem.lTitle, cx - off - r * 0.34, cy, r * 0.9);
+      WB3_TextEngine.applyDirection(ctx, elItem.rTitle, 'center'); ctx.fillStyle = '#0369A1';
+      ctx.fillText(elItem.rTitle, cx + off + r * 0.34, cy, r * 0.9);
+      ctx.font = '800 26px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, elItem.center, 'center'); ctx.fillStyle = '#0F172A';
+      const cl = WB3_TextEngine.wrap(ctx, elItem.center, r * 0.68, ctx.font, 2);
+      cl.forEach((ln, li) => ctx.fillText(ln, cx, cy + (li - (cl.length - 1) / 2) * 30));
+      ctx.restore();
+    } else if (elItem.kind === 'equation_viz') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const terms = elItem.terms || ['A', 'B', 'C'];
+      const bw = 276, bh = 160, symW = 68;
+      const totalW = bw * 3 + symW * 2;
+      const startX = elItem.x + (elItem.w - totalW) / 2;
+      const cy = elItem.y + elItem.h / 2;
+      const cols = ['#4F46E5', '#0EA5E9', '#059669'];
+      ctx.save(); ctx.globalAlpha = alpha;
+      terms.forEach((tm, k) => {
+        const bx = startX + k * (bw + symW);
+        ctx.fillStyle = k === 2 ? 'rgba(5, 150, 105, 0.12)' : '#FFFFFF';
+        ctx.strokeStyle = cols[k]; ctx.lineWidth = k === 2 ? 4 : 3;
+        ctx.beginPath(); ctx.roundRect(bx, cy - bh / 2, bw, bh, 22); ctx.fill(); ctx.stroke();
+        ctx.font = '800 28px "Cairo", "Inter", sans-serif';
+        WB3_TextEngine.applyDirection(ctx, tm, 'center'); ctx.fillStyle = k === 2 ? '#065F46' : textInk;
+        ctx.textBaseline = 'middle';
+        const ls = WB3_TextEngine.wrap(ctx, tm, bw - 28, ctx.font, 2);
+        ls.forEach((ln, li) => ctx.fillText(ln, bx + bw / 2, cy + (li - (ls.length - 1) / 2) * 34));
+        if (k < 2) {
+          ctx.font = '800 54px "Inter", sans-serif'; ctx.direction = 'ltr'; ctx.fillStyle = '#334155';
+          ctx.fillText(k === 0 ? '+' : '=', bx + bw + symW / 2, cy);
+        }
+      });
+      ctx.restore();
+    } else if (elItem.kind === 'bridge_viz') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const yTop = elItem.y + 115, cliffH = elItem.h - 115;
+      const cliffW = 220;
+      const lx = elItem.x, rx = elItem.x + elItem.w - cliffW;
+      ctx.save(); ctx.globalAlpha = alpha;
+      // Left & Right ledges
+      ctx.fillStyle = '#E2E8F0'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(lx, yTop, cliffW, cliffH, 14); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(5, 150, 105, 0.14)'; ctx.strokeStyle = '#059669';
+      ctx.beginPath(); ctx.roundRect(rx, yTop, cliffW, cliffH, 14); ctx.fill(); ctx.stroke();
+      ctx.textBaseline = 'middle'; ctx.font = '800 28px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, elItem.lTitle, 'center'); ctx.fillStyle = '#1E293B';
+      ctx.fillText(elItem.lTitle, lx + cliffW / 2, yTop + 56, cliffW - 24);
+      WB3_TextEngine.applyDirection(ctx, elItem.rTitle, 'center'); ctx.fillStyle = '#065F46';
+      ctx.fillText(elItem.rTitle, rx + cliffW / 2, yTop + 56, cliffW - 24);
+      // Bridge planks across gap
+      const planks = elItem.planks || [];
+      const gapStart = lx + cliffW + 14, gapW = rx - gapStart - 14;
+      const pw = (gapW - (planks.length - 1) * 12) / Math.max(1, planks.length);
+      planks.forEach((pl, k) => {
+        const px = gapStart + k * (pw + 12);
+        const py = yTop - 6 - Math.sin(((k + 0.5) / planks.length) * Math.PI) * 32;
+        ctx.fillStyle = itemColor;
+        ctx.beginPath(); ctx.roundRect(px, py, pw, 52, 10); ctx.fill();
+        ctx.font = '700 21px "Cairo", "Inter", sans-serif';
+        WB3_TextEngine.applyDirection(ctx, pl, 'center'); ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(pl, px + pw / 2, py + 26, pw - 14);
+      });
+      ctx.restore();
+    } else if (elItem.kind === 'domino_viz') {
+      const tiles = elItem.tiles || [];
+      const n = Math.max(3, tiles.length);
+      const spacing = elItem.w / n;
+      const tw = 66, th = 196;
+      const baseY = elItem.y + elItem.h - 46;
+      const fallProg = isPreview ? 1 : wbClamp(p / 0.9);
+      ctx.save();
+      // Ground line
+      ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(elItem.x, baseY); ctx.lineTo(elItem.x + elItem.w, baseY); ctx.stroke();
+      tiles.forEach((tl, k) => {
+        const cx = elItem.x + spacing * (k + 0.5);
+        const localP = wbClamp((fallProg - k * (0.6 / n)) / 0.35);
+        const ang = localP * (k < n - 1 ? 0.34 : 0.16);
+        ctx.save();
+        ctx.translate(cx, baseY);
+        ctx.rotate(ang);
+        ctx.fillStyle = k === n - 1 ? '#059669' : (k % 2 === 0 ? itemColor : '#1E293B');
+        ctx.beginPath(); ctx.roundRect(-tw / 2, -th, tw, th, 10); ctx.fill();
+        ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(0, -th + 24, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        // Clean label below ground line
+        ctx.font = '700 21px "Cairo", "Inter", sans-serif';
+        WB3_TextEngine.applyDirection(ctx, tl, 'center'); ctx.fillStyle = textInk; ctx.textBaseline = 'middle';
+        ctx.fillText(tl, cx, baseY + 26, spacing - 14);
+      });
+      ctx.restore();
+    } else if (elItem.kind === 'crossroads_viz') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const cx = elItem.x + elItem.w / 2;
+      const startY = elItem.y + elItem.h - 46;
+      const forkY = elItem.y + elItem.h * 0.52;
+      ctx.save(); ctx.globalAlpha = alpha;
+      // Fork paths (curved branches)
+      ctx.strokeStyle = '#64748B'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx, startY); ctx.lineTo(cx, forkY); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, forkY); ctx.quadraticCurveTo(cx - 120, forkY - 40, elItem.x + 210, elItem.y + 150); ctx.stroke();
+      ctx.strokeStyle = '#059669';
+      ctx.beginPath(); ctx.moveTo(cx, forkY); ctx.quadraticCurveTo(cx + 120, forkY - 40, elItem.x + elItem.w - 210, elItem.y + 150); ctx.stroke();
+      // Start pill
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath(); ctx.roundRect(cx - 140, startY - 30, 280, 56, 999); ctx.fill();
+      ctx.font = '800 24px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, elItem.startLbl, 'center'); ctx.fillStyle = '#FFFFFF'; ctx.textBaseline = 'middle';
+      ctx.fillText(elItem.startLbl, cx, startY - 2, 250);
+      // Outcome A & B cards
+      const drawEnd = (ex, title, body, col) => {
+        const ew = 310, eh = 150;
+        ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = col; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(ex - ew / 2, elItem.y + 12, ew, eh, 18); ctx.fill(); ctx.stroke();
+        ctx.font = '800 25px "Cairo", "Inter", sans-serif';
+        WB3_TextEngine.applyDirection(ctx, title, 'center'); ctx.fillStyle = col;
+        ctx.fillText(title, ex, elItem.y + 52, ew - 24);
+        ctx.font = '600 22px "Cairo", "Inter", sans-serif';
+        WB3_TextEngine.applyDirection(ctx, body, 'center'); ctx.fillStyle = textInk;
+        const ls = WB3_TextEngine.wrap(ctx, body, ew - 32, ctx.font, 2);
+        ls.forEach((ln, li) => ctx.fillText(ln, ex, elItem.y + 106 + (li - (ls.length - 1) / 2) * 28));
+      };
+      drawEnd(elItem.x + 170, elItem.lTitle, elItem.lText, '#64748B');
+      drawEnd(elItem.x + elItem.w - 170, elItem.rTitle, elItem.rText, '#059669');
       ctx.restore();
     } else if (elItem.kind === 'label') {
       setTip(WB3_drawLabelText(ctx, elItem.label, elItem.x + elItem.w / 2, elItem.y + elItem.h / 2, elItem.w, 44, textInk, p));
@@ -3335,7 +3728,7 @@ function WB3_renderScenePlan(ctx, scene, t, opts = {}) {
   if (state.wbShowSubs) { ctx.save(); ctx.scale(S, S); drawSubtitleBar(ctx, scene, t); ctx.restore(); }
   const live = opts.hand && t < 0.985 ? liveTip : null;
   const _dsCfg = (typeof WB3_DESIGN_STYLES !== 'undefined' && WB3_DESIGN_STYLES[state.wbDesignPreset]) || null;
-  const _isPureCardLayout = plan && ['typography_quote', 'big_stat', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'question_focus'].includes(plan.layoutTemplate);
+  const _isPureCardLayout = plan && ['typography_quote', 'big_stat', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'question_focus', 'matrix_2x2', 'funnel_stages', 'quote_with_book', 'scale_balance', 'venn_overlap', 'visual_equation', 'bridge_gap', 'domino_effect', 'crossroads_fork'].includes(plan.layoutTemplate);
   const _showHandNow = opts.hand && state.wbShowHand !== false && (!_dsCfg || _dsCfg.hand !== false) && !_isPureCardLayout;
   if (_showHandNow) WB3_drawHandWithAngle(ctx, live);
   if (typeof SFX !== 'undefined' && SFX.pen) SFX.pen(live);
