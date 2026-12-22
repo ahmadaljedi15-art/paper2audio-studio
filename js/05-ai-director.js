@@ -857,7 +857,7 @@ const AIDirectorV3 = {
     }
     if (curChunk.trim()) textChunks.push(curChunk.trim());
 
-    const WB3_LAYOUT_TEMPLATES = ['hero_visual', 'visual_bullets', 'typography_quote', 'big_stat', 'split_compare', 'process_steps', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'key_points'];
+    const WB3_LAYOUT_TEMPLATES = ['hero_visual', 'visual_bullets', 'typography_quote', 'big_stat', 'split_compare', 'process_steps', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'key_points', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'wrong_belief_cross', 'question_focus'];
     const segSchema = {
       type: 'OBJECT',
       properties: {
@@ -924,6 +924,11 @@ LAYOUT TEMPLATES (layoutTemplate) — mix them freely based on what explains the
 8. "cycle_loop" — NO DRAWING! Use for feedback loops, habit loops (Cue→Craving→Response→Reward), or repeating cycles. Fill "steps" (3 or 4 concise cycle stage names, 1-4 words each).
 9. "timeline_flow" — NO DRAWING! Use for evolution over time, history, stories, or milestones. Fill "steps" (3 or 4 concise milestones in chronological order, 2-5 words each; e.g. "Day 1: Start small").
 10. "pyramid_levels" — NO DRAWING! Use for hierarchies, priorities, foundations-to-mastery, or layered concepts. Fill "steps" (exactly 3 concise levels ordered BOTTOM foundation → MIDDLE → TOP peak, 2-5 words each).
+11. "wheel_segments" — NO DRAWING! (Life Wheel / Pie-Wheel Diagram). Use for balanced pillars, dimensions, categories, or life areas (e.g. Health, Work, Mind, Money, Faith, Family). Fill "steps" (4 to 6 short labels, 1-2 words each).
+12. "cause_effect_pairs" — NO DRAWING! Use for punchy Cause ↓ Effect chains (2 or 3 crisp pairs side-by-side). Fill "steps" with strings formatted as "Cause => Effect" (e.g. "Delay task => Stress grows", "Read daily => Mind sharpens").
+13. "myth_vs_fact" — NO DRAWING! Use to bust a misconception or contrast wrong vs right mindset. Fill "compareLeftTitle" (short Myth label), "compareLeftText", "compareRightTitle" (short Fact label), "compareRightText".
+14. "wrong_belief_cross" — Dramatic bold red "X" crossed over a wrong belief/habit/excuse! Use when rejecting a harmful thought or common trap. Fill "headlineText" (short wrong belief, 3-8 words) and optionally "searchQueries" for an illustration to cross out.
+15. "question_focus" — Clean minimal graph-paper spotlight question! Use for pivotal hook questions or turning points (one strong question, 4-10 words). Fill "headlineText" (the exact question) and "mainIdea" (the 1-2 KEY words inside the question to highlight in crimson!).
 
 Creative Rules:
 - Never use the same layoutTemplate twice in a row. Aim for ~35-50% visual scenes ("hero_visual" or "visual_bullets") and ~50-65% structured diagrams/typography ("cycle_loop", "timeline_flow", "pyramid_levels", "process_steps", "split_compare", "big_stat", "typography_quote", "key_points") so the video feels professionally edited and never cluttered!
@@ -951,7 +956,7 @@ Creative Rules:
     const scenesNeedingCustomSvg = [];
     if (GitHubSceneRepo.items.length > 0) {
       const usedPaths = new Set();
-      const NO_SVG_LAYOUTS = new Set(['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels']);
+      const NO_SVG_LAYOUTS = new Set(['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'question_focus']);
       for (let i = 0; i < segData.scenes.length; i++) {
         const s = segData.scenes[i];
         const lType = String(s.layoutTemplate || 'hero_visual').toLowerCase();
@@ -1305,7 +1310,7 @@ const ArtDirectorV3 = {
 
     // Creative AI Director Templates (No-drawing typography, big stat, split compare, process steps, key points)
     const aiLayout = String(scene.aiLayoutTemplate || '').toLowerCase();
-    const isAiStructured = ['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'visual_bullets'].includes(aiLayout);
+    const isAiStructured = ['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'visual_bullets', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'wrong_belief_cross', 'question_focus'].includes(aiLayout);
     if (isAiStructured) {
       const elements = [];
       const accent = scene.accent || '#4F46E5';
@@ -1630,6 +1635,143 @@ const ArtDirectorV3 = {
             });
           });
         }
+      } else if (aiLayout === 'wheel_segments') {
+        const raw = (scene.aiSteps && scene.aiSteps.length ? scene.aiSteps : (scene.bullets || [])).filter(Boolean);
+        const slices = raw.slice(0, 6);
+        while (slices.length < 4) slices.push(`Part ${slices.length + 1}`);
+        const radius = Math.min(225, H * 0.31);
+        elements.push({
+          id: 'ai_wheel_0',
+          kind: 'wheel_diagram',
+          slices: slices.map(s => String(s).trim().slice(0, 22)),
+          cx: W / 2,
+          cy: H / 2 + 34,
+          r: radius,
+          x: W / 2 - radius,
+          y: H / 2 + 34 - radius,
+          w: radius * 2,
+          h: radius * 2,
+          start: 0.05,
+          end: 0.88,
+          color: accent
+        });
+      } else if (aiLayout === 'cause_effect_pairs') {
+        const raw = (scene.aiSteps && scene.aiSteps.length ? scene.aiSteps : (scene.bullets || [])).filter(Boolean).slice(0, 3);
+        const pairs = raw.map((item, k) => {
+          const s = String(item);
+          const parts = s.split(/=>|->|←|→|:/).map(x => x.trim()).filter(Boolean);
+          return parts.length >= 2
+            ? { cause: parts[0].slice(0, 34), effect: parts[1].slice(0, 34) }
+            : { cause: s.slice(0, 34), effect: (scene.bullets?.[k + 1] || 'Result').slice(0, 34) };
+        });
+        if (!pairs.length) pairs.push({ cause: 'Small Habit', effect: 'Big Growth' });
+        const count = pairs.length;
+        const marginX = 96;
+        const gapX = 56;
+        const colW = (W - marginX * 2 - gapX * (count - 1)) / count;
+        const colY = H * 0.28;
+        const colH = H * 0.52;
+        pairs.forEach((pr, k) => {
+          const sStart = 0.06 + k * (0.76 / count);
+          elements.push({
+            id: `ai_ce_${k}`,
+            kind: 'cause_effect_col',
+            cause: pr.cause,
+            effect: pr.effect,
+            x: marginX + k * (colW + gapX),
+            y: colY,
+            w: colW,
+            h: colH,
+            start: sStart,
+            end: Math.min(0.96, sStart + 0.28),
+            color: k % 2 === 0 ? '#0F766E' : accent
+          });
+        });
+      } else if (aiLayout === 'myth_vs_fact') {
+        const lTitle = String(scene.aiCompareLeftTitle || 'Myth').trim().slice(0, 26);
+        const lText = String(scene.aiCompareLeftText || scene.bullets?.[0] || '').trim().slice(0, 108);
+        const rTitle = String(scene.aiCompareRightTitle || 'Fact').trim().slice(0, 26);
+        const rText = String(scene.aiCompareRightText || scene.bullets?.[1] || '').trim().slice(0, 108);
+        const cardW = W * 0.40;
+        const cardH = H * 0.54;
+        const cardY = H * 0.26;
+        elements.push({
+          id: 'ai_myth_left',
+          kind: 'myth_fact_card',
+          isFact: false,
+          badge: lTitle,
+          text: lText,
+          x: W * 0.07, y: cardY, w: cardW, h: cardH,
+          start: 0.05, end: 0.46, color: '#DC2626'
+        });
+        elements.push({
+          id: 'ai_fact_right',
+          kind: 'myth_fact_card',
+          isFact: true,
+          badge: rTitle,
+          text: rText,
+          x: W * 0.53, y: cardY, w: cardW, h: cardH,
+          start: 0.46, end: 0.88, color: '#059669'
+        });
+      } else if (aiLayout === 'wrong_belief_cross') {
+        const hasSvg = !!(scene.aiSvgMarkup && WB3_parseCustomSvg(scene.aiSvgMarkup));
+        const belief = WB3_TextEngine.clean(scene.aiHeadlineText || scene.aiMainIdea || scene.bullets?.[0] || '').slice(0, 88);
+        if (hasSvg) {
+          const svgW = Math.min(W * 0.42, 480);
+          const svgH = Math.min(H * 0.48, 340);
+          const svgX = (W - svgW) / 2;
+          const svgY = 128;
+          elements.push({
+            id: 'ai_wb_svg',
+            kind: 'ai_svg',
+            svgMarkup: scene.aiSvgMarkup,
+            x: svgX, y: svgY, w: svgW, h: svgH,
+            start: 0.0, end: 0.48
+          });
+          elements.push({
+            id: 'ai_wb_cross',
+            kind: 'red_cross_overlay',
+            x: svgX + 36, y: svgY + 18, w: svgW - 72, h: svgH - 36,
+            start: 0.46, end: 0.72, color: '#DC2626'
+          });
+          elements.push({
+            id: 'ai_wb_txt',
+            kind: 'highlight_question',
+            text: belief,
+            highlight: '',
+            gridBg: false,
+            x: W * 0.12, y: svgY + svgH + 26, w: W * 0.76, h: 98,
+            start: 0.62, end: 0.94, color: '#DC2626'
+          });
+        } else {
+          elements.push({
+            id: 'ai_wb_txt_only',
+            kind: 'highlight_question',
+            text: belief,
+            highlight: '',
+            gridBg: false,
+            x: W * 0.12, y: H * 0.31, w: W * 0.76, h: H * 0.36,
+            start: 0.05, end: 0.56, color: '#DC2626'
+          });
+          elements.push({
+            id: 'ai_wb_cross_only',
+            kind: 'red_cross_overlay',
+            x: W * 0.24, y: H * 0.27, w: W * 0.52, h: H * 0.44,
+            start: 0.52, end: 0.86, color: '#DC2626'
+          });
+        }
+      } else if (aiLayout === 'question_focus') {
+        const q = WB3_TextEngine.clean(scene.aiHeadlineText || scene.aiMainIdea || scene.text || '').slice(0, 108);
+        const hi = WB3_TextEngine.clean(scene.aiMainIdea || '').split(/\s+/).filter(Boolean).slice(0, 2).join(' ');
+        elements.push({
+          id: 'ai_qf_0',
+          kind: 'highlight_question',
+          text: q,
+          highlight: hi,
+          gridBg: true,
+          x: W * 0.08, y: H * 0.22, w: W * 0.84, h: H * 0.56,
+          start: 0.05, end: 0.82, color: '#E11D48'
+        });
       }
 
       if (elements.length) {
@@ -2472,9 +2614,9 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
     if (p <= 0) return;
     if (!isPreview && typeof SFX !== 'undefined' && state.wbSfx !== false) {
       const _cueKey = `${scene.i ?? 0}_${elItem.id || idx}`;
-      if (elItem.kind === 'big_stat' || elItem.kind === 'hero_quote') {
+      if (elItem.kind === 'big_stat' || elItem.kind === 'hero_quote' || elItem.kind === 'highlight_question' || elItem.kind === 'red_cross_overlay') {
         if (SFX.chime) SFX.chime(_cueKey);
-      } else if (['step_card', 'bullet_row', 'compare_card', 'cycle_node', 'timeline_node', 'pyramid_tier'].includes(elItem.kind)) {
+      } else if (['step_card', 'bullet_row', 'compare_card', 'cycle_node', 'timeline_node', 'pyramid_tier', 'wheel_diagram', 'cause_effect_col', 'myth_fact_card'].includes(elItem.kind)) {
         if (SFX.pop) SFX.pop(_cueKey, 0.92 + (idx % 4) * 0.09);
       }
     }
@@ -2628,6 +2770,191 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
       const _pl = WB3_TextEngine.wrap(ctx, _pt, elItem.w - inset * 2 - 20, ctx.font, 2);
       const _py0 = elItem.y + (elItem.isTop ? elItem.h * 0.64 : elItem.h / 2) - ((_pl.length - 1) * 30) / 2;
       _pl.forEach((ln, li) => ctx.fillText(ln, elItem.x + elItem.w / 2, _py0 + li * 30));
+      ctx.restore();
+    } else if (elItem.kind === 'wheel_diagram') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.25);
+      const slices = elItem.slices || [];
+      const n = Math.max(4, slices.length);
+      const cx = elItem.cx, cy = elItem.cy, r = elItem.r;
+      const wedgeColors = ['#CCFBF1', '#FEF3C7', '#E0E7FF', '#FCE7F3', '#DCFCE7', '#FFE4E6'];
+      const drawCount = isPreview ? n : Math.ceil(n * wbClamp(p / 0.9));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      // Subtle outer cream halo ring like editorial sketchbooks
+      ctx.beginPath(); ctx.arc(cx, cy, r + 18, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)'; ctx.fill();
+      for (let k = 0; k < n; k++) {
+        const a0 = -Math.PI / 2 + (k * Math.PI * 2) / n;
+        const a1 = -Math.PI / 2 + ((k + 1) * Math.PI * 2) / n;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, a0, a1);
+        ctx.closePath();
+        ctx.fillStyle = k < drawCount ? wedgeColors[k % wedgeColors.length] : 'rgba(241, 245, 249, 0.5)';
+        ctx.fill();
+        ctx.strokeStyle = '#0F4C5C';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        if (k < drawCount) {
+          const mid = (a0 + a1) / 2;
+          const tx = cx + Math.cos(mid) * (r * 0.62);
+          const ty = cy + Math.sin(mid) * (r * 0.62);
+          const lbl = WB3_TextEngine.clean(slices[k]);
+          ctx.font = '800 22px "Cairo", "Inter", sans-serif';
+          WB3_TextEngine.applyDirection(ctx, lbl, 'center');
+          ctx.fillStyle = '#0F172A';
+          ctx.textBaseline = 'middle';
+          const lines = WB3_TextEngine.wrap(ctx, lbl, r * 0.58, ctx.font, 2);
+          lines.forEach((ln, li) => ctx.fillText(ln, tx, ty + (li - (lines.length - 1) / 2) * 26));
+        }
+      }
+      // Crisp outer rim & center pin
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = '#0F4C5C'; ctx.lineWidth = 5; ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+      ctx.fillStyle = '#0F4C5C'; ctx.fill();
+      ctx.restore();
+    } else if (elItem.kind === 'cause_effect_col') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const halfH = (elItem.h - 68) / 2;
+      const cx = elItem.x + elItem.w / 2;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      // Top Cause card (soft muted tint)
+      ctx.fillStyle = '#F8FAFC';
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.roundRect(elItem.x, elItem.y, elItem.w, halfH, 18); ctx.fill(); ctx.stroke();
+      const ct = WB3_TextEngine.clean(elItem.cause || '');
+      ctx.font = '700 26px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, ct, 'center');
+      ctx.fillStyle = '#1E293B'; ctx.textBaseline = 'middle';
+      const cLines = WB3_TextEngine.wrap(ctx, ct, elItem.w - 30, ctx.font, 2);
+      cLines.forEach((ln, li) => ctx.fillText(ln, cx, elItem.y + halfH / 2 + (li - (cLines.length - 1) / 2) * 32));
+      // Bold downward arrow between cause & effect
+      const ay1 = elItem.y + halfH + 10, ay2 = elItem.y + halfH + 56;
+      ctx.fillStyle = itemColor;
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, ay1); ctx.lineTo(cx + 10, ay1);
+      ctx.lineTo(cx + 10, ay2 - 18); ctx.lineTo(cx + 22, ay2 - 18);
+      ctx.lineTo(cx, ay2);
+      ctx.lineTo(cx - 22, ay2 - 18); ctx.lineTo(cx - 10, ay2 - 18);
+      ctx.closePath(); ctx.fill();
+      // Bottom Effect card (accent tint)
+      const ey = elItem.y + halfH + 68;
+      ctx.fillStyle = 'rgba(79, 70, 229, 0.08)';
+      ctx.strokeStyle = itemColor;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.roundRect(elItem.x, ey, elItem.w, halfH, 18); ctx.fill(); ctx.stroke();
+      const et = WB3_TextEngine.clean(elItem.effect || '');
+      ctx.font = '800 27px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, et, 'center');
+      ctx.fillStyle = itemColor; ctx.textBaseline = 'middle';
+      const eLines = WB3_TextEngine.wrap(ctx, et, elItem.w - 30, ctx.font, 2);
+      eLines.forEach((ln, li) => ctx.fillText(ln, cx, ey + halfH / 2 + (li - (eLines.length - 1) / 2) * 33));
+      ctx.restore();
+    } else if (elItem.kind === 'myth_fact_card') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const isFact = !!elItem.isFact;
+      const col = isFact ? '#059669' : '#DC2626';
+      const bg = isFact ? 'rgba(5, 150, 105, 0.07)' : 'rgba(220, 38, 38, 0.06)';
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = bg; ctx.strokeStyle = col; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(elItem.x, elItem.y, elItem.w, elItem.h, 22); ctx.fill(); ctx.stroke();
+      // Top pill header with symbol
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.roundRect(elItem.x + 24, elItem.y + 24, elItem.w - 48, 56, 14); ctx.fill();
+      ctx.font = '800 28px "Cairo", "Inter", sans-serif';
+      ctx.fillStyle = '#FFFFFF'; ctx.textBaseline = 'middle';
+      const badgeStr = `${isFact ? '✓' : '✕'}  ${WB3_TextEngine.clean(elItem.badge || '')}`;
+      WB3_TextEngine.applyDirection(ctx, elItem.badge || '', 'center');
+      ctx.fillText(badgeStr, elItem.x + elItem.w / 2, elItem.y + 52);
+      // Body text
+      const body = WB3_TextEngine.clean(elItem.text || '');
+      ctx.font = '700 30px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, body, 'center');
+      ctx.fillStyle = textInk; ctx.textBaseline = 'middle';
+      const lines = WB3_TextEngine.wrap(ctx, body, elItem.w - 56, ctx.font, 4);
+      const topY = elItem.y + 104 + (elItem.h - 128 - (lines.length - 1) * 44) / 2;
+      lines.forEach((ln, li) => ctx.fillText(ln, elItem.x + elItem.w / 2, topY + li * 44));
+      ctx.restore();
+    } else if (elItem.kind === 'red_cross_overlay') {
+      // Bold dramatic semi-transparent red X stamp (Sha5bata signature!)
+      ctx.save();
+      ctx.strokeStyle = itemColor || '#DC2626';
+      ctx.lineWidth = 22;
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = 0.78;
+      const p1 = isPreview ? 1 : wbClamp(p / 0.5);
+      const p2 = isPreview ? 1 : wbClamp((p - 0.5) / 0.5);
+      if (p1 > 0) {
+        ctx.beginPath();
+        ctx.moveTo(elItem.x, elItem.y);
+        ctx.lineTo(elItem.x + elItem.w * p1, elItem.y + elItem.h * p1);
+        ctx.stroke();
+      }
+      if (p2 > 0) {
+        ctx.beginPath();
+        ctx.moveTo(elItem.x + elItem.w, elItem.y);
+        ctx.lineTo(elItem.x + elItem.w * (1 - p2), elItem.y + elItem.h * p2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (elItem.kind === 'highlight_question') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      // Optional crisp graph-paper grid backdrop (Sha5bata signature!)
+      if (elItem.gridBg) {
+        ctx.fillStyle = '#FCFBF7';
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(elItem.x, elItem.y, elItem.w, elItem.h, 24); ctx.fill(); ctx.stroke();
+        ctx.save();
+        ctx.beginPath(); ctx.roundRect(elItem.x, elItem.y, elItem.w, elItem.h, 24); ctx.clip();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 1;
+        const step = 36;
+        for (let gx = elItem.x; gx <= elItem.x + elItem.w; gx += step) {
+          ctx.beginPath(); ctx.moveTo(gx, elItem.y); ctx.lineTo(gx, elItem.y + elItem.h); ctx.stroke();
+        }
+        for (let gy = elItem.y; gy <= elItem.y + elItem.h; gy += step) {
+          ctx.beginPath(); ctx.moveTo(elItem.x, gy); ctx.lineTo(elItem.x + elItem.w, gy); ctx.stroke();
+        }
+        ctx.restore();
+      }
+      const qTxt = WB3_TextEngine.clean(elItem.text || '');
+      const hiWord = WB3_TextEngine.clean(elItem.highlight || '');
+      const ar = WB3_TextEngine.isArabic(qTxt);
+      ctx.font = elItem.gridBg ? '800 54px "Cairo", "Inter", sans-serif' : '800 42px "Cairo", "Inter", sans-serif';
+      WB3_TextEngine.applyDirection(ctx, qTxt, 'center');
+      ctx.textBaseline = 'middle';
+      const lines = WB3_TextEngine.wrap(ctx, qTxt, elItem.w - 64, ctx.font, 3);
+      const lh = elItem.gridBg ? 74 : 56;
+      const startY = elItem.y + elItem.h / 2 - ((lines.length - 1) * lh) / 2;
+      lines.forEach((ln, li) => {
+        const y = startY + li * lh;
+        if (hiWord && ln.toLowerCase().includes(hiWord.toLowerCase())) {
+          // Draw inline word-by-word highlight cleanly in accent color
+          const words = ln.split(' ');
+          const totalW = ctx.measureText(ln).width;
+          let curX = ar ? (elItem.x + elItem.w / 2 + totalW / 2) : (elItem.x + elItem.w / 2 - totalW / 2);
+          ctx.textAlign = ar ? 'right' : 'left';
+          words.forEach((w, wi) => {
+            const chunk = w + (wi < words.length - 1 ? ' ' : '');
+            const isHi = hiWord.toLowerCase().split(/\s+/).some(hw => hw && w.toLowerCase().includes(hw));
+            ctx.fillStyle = isHi ? (itemColor || '#E11D48') : textInk;
+            ctx.fillText(chunk, curX, y);
+            const cw = ctx.measureText(chunk).width;
+            curX += ar ? -cw : cw;
+          });
+          ctx.textAlign = 'center';
+        } else {
+          ctx.fillStyle = textInk;
+          ctx.fillText(ln, elItem.x + elItem.w / 2, y);
+        }
+      });
       ctx.restore();
     } else if (elItem.kind === 'label') {
       setTip(WB3_drawLabelText(ctx, elItem.label, elItem.x + elItem.w / 2, elItem.y + elItem.h / 2, elItem.w, 44, textInk, p));
@@ -3008,7 +3335,7 @@ function WB3_renderScenePlan(ctx, scene, t, opts = {}) {
   if (state.wbShowSubs) { ctx.save(); ctx.scale(S, S); drawSubtitleBar(ctx, scene, t); ctx.restore(); }
   const live = opts.hand && t < 0.985 ? liveTip : null;
   const _dsCfg = (typeof WB3_DESIGN_STYLES !== 'undefined' && WB3_DESIGN_STYLES[state.wbDesignPreset]) || null;
-  const _isPureCardLayout = plan && ['typography_quote', 'big_stat', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels'].includes(plan.layoutTemplate);
+  const _isPureCardLayout = plan && ['typography_quote', 'big_stat', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'question_focus'].includes(plan.layoutTemplate);
   const _showHandNow = opts.hand && state.wbShowHand !== false && (!_dsCfg || _dsCfg.hand !== false) && !_isPureCardLayout;
   if (_showHandNow) WB3_drawHandWithAngle(ctx, live);
   if (typeof SFX !== 'undefined' && SFX.pen) SFX.pen(live);
