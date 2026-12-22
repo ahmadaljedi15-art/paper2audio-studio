@@ -1583,14 +1583,14 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
           sr.connect(f); f.connect(g); g.connect(t.d); sr.start();
           this.ctx = c; this.src = sr; this.filt = f; this.gain = g; return true;
         },
-        reset() { try { this.src && this.src.stop(); } catch (e) {} this.src = this.gain = this.filt = this.ctx = null; this.last = null; },
+        reset() { try { this.src && this.src.stop(); } catch (e) {} this.src = this.gain = this.filt = this.ctx = null; this.last = null; if (this._seenCues) this._seenCues.clear(); },
         pen(tip) {
           if (!tip) { if (this.gain && this.ctx) this.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04); this.last = null; return; }
           if (!this.ensure()) return;
           const S = WB.S || 1, sp = this.last ? Math.hypot(tip.x - this.last.x, tip.y - this.last.y) / S : 0;
           this.last = tip;
           const n = this.ctx.currentTime;
-          this.gain.gain.setTargetAtTime(Math.min(0.14, 0.025 + sp * 0.004), n, 0.035);
+          this.gain.gain.setTargetAtTime(Math.min(0.075, 0.016 + sp * 0.0025), n, 0.04);
           this.filt.frequency.setTargetAtTime(1700 + Math.min(2800, sp * 160), n, 0.05);
         },
         whoosh(at) {
@@ -1601,8 +1601,50 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
           const sr = c.createBufferSource(); sr.buffer = b;
           const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2;
           f.frequency.setValueAtTime(400, w); f.frequency.exponentialRampToValueAtTime(3200, w + 0.45);
-          const g = c.createGain(); g.gain.value = 0.22;
+          const g = c.createGain(); g.gain.setValueAtTime(0.001, w); g.gain.linearRampToValueAtTime(0.11, w + 0.08); g.gain.exponentialRampToValueAtTime(0.001, w + 0.56);
           sr.connect(f); f.connect(g); g.connect(t.d); sr.start(w);
+        },
+        _seenCues: new Set(),
+        resetCues() { this._seenCues.clear(); },
+        pop(cueKey, pitch = 1.0) {
+          if (state.wbSfx === false) return;
+          if (cueKey && this._seenCues.has(cueKey)) return;
+          if (cueKey) this._seenCues.add(cueKey);
+          try {
+            const t = this.target(), c = t.c; if (c.state === 'suspended') c.resume();
+            const now = c.currentTime;
+            const osc = c.createOscillator();
+            const g = c.createGain();
+            osc.type = 'sine';
+            const f0 = Math.max(260, Math.min(920, 440 * pitch));
+            osc.frequency.setValueAtTime(f0, now);
+            osc.frequency.exponentialRampToValueAtTime(f0 * 1.55, now + 0.055);
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(0.06, now + 0.012);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+            osc.connect(g); g.connect(t.d);
+            osc.start(now); osc.stop(now + 0.085);
+          } catch (e) {}
+        },
+        chime(cueKey) {
+          if (state.wbSfx === false) return;
+          if (cueKey && this._seenCues.has(cueKey)) return;
+          if (cueKey) this._seenCues.add(cueKey);
+          try {
+            const t = this.target(), c = t.c; if (c.state === 'suspended') c.resume();
+            const now = c.currentTime;
+            [523.25, 783.99].forEach((freq, idx) => {
+              const osc = c.createOscillator();
+              const g = c.createGain();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(freq, now + idx * 0.045);
+              g.gain.setValueAtTime(0.001, now + idx * 0.045);
+              g.gain.linearRampToValueAtTime(0.038, now + idx * 0.045 + 0.02);
+              g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.42);
+              osc.connect(g); g.connect(t.d);
+              osc.start(now + idx * 0.045); osc.stop(now + idx * 0.045 + 0.46);
+            });
+          } catch (e) {}
         },
         bgmGain: null, bgmTimer: null, bgmCtx: null,
         TRACKS: {
@@ -1614,9 +1656,12 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
         },
         duck(speaking) {
           if (!this.bgmGain || !this.bgmCtx) return;
-          const tr = this.TRACKS[state.wbBgmTrack || 'ambient'];
-          const base = tr ? tr.vol : 0.03;
-          this.bgmGain.gain.setTargetAtTime(speaking ? base * 0.52 : base, this.bgmCtx.currentTime, 0.25);
+          const trackId = state.wbBgmTrack || 'ambient';
+          const tr = this.TRACKS[trackId];
+          const base = trackId === 'custom' ? 0.085 : (tr ? tr.vol : 0.045);
+          const target = speaking ? base * 0.38 : base;
+          const tc = speaking ? 0.18 : 0.42;
+          this.bgmGain.gain.setTargetAtTime(target, this.bgmCtx.currentTime, tc);
         },
         customBgmBuf: null, customBgmSrc: null,
         startBgm() {
