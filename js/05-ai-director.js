@@ -857,7 +857,7 @@ const AIDirectorV3 = {
     }
     if (curChunk.trim()) textChunks.push(curChunk.trim());
 
-    const WB3_LAYOUT_TEMPLATES = ['hero_visual', 'visual_bullets', 'typography_quote', 'big_stat', 'split_compare', 'process_steps', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'key_points', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'wrong_belief_cross', 'question_focus', 'matrix_2x2', 'funnel_stages', 'stat_with_visual', 'quote_with_book', 'scale_balance', 'venn_overlap', 'visual_equation', 'bridge_gap', 'domino_effect', 'crossroads_fork'];
+    const WB3_LAYOUT_TEMPLATES = ['hero_visual', 'visual_bullets', 'typography_quote', 'big_stat', 'split_compare', 'process_steps', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'key_points', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'wrong_belief_cross', 'question_focus', 'matrix_2x2', 'funnel_stages', 'stat_with_visual', 'quote_with_book', 'scale_balance', 'venn_overlap', 'visual_equation', 'bridge_gap', 'domino_effect', 'crossroads_fork', 'iceberg_hidden', 'battery_charge', 'habit_tracker_grid', 'progress_stairs', 'traffic_light', 'chat_bubble_dialogue', 'radar_web', 'hourglass_timer'];
     const segSchema = {
       type: 'OBJECT',
       properties: {
@@ -939,6 +939,14 @@ LAYOUT TEMPLATES (layoutTemplate) — mix them freely based on what explains the
 23. "bridge_gap" — NO DRAWING! Current State ledge → stepped Bridge planks → Goal ledge. Fill "compareLeftTitle" (Current State), "compareRightTitle" (Goal), and "steps" (2 or 3 bridge step labels, 1-3 words each).
 24. "domino_effect" — NO DRAWING! Chain of falling/tilting dominoes showing compounding or chain reaction. Fill "steps" (3 to 5 concise domino labels in trigger order, 1-3 words each).
 25. "crossroads_fork" — NO DRAWING! Forking decision road leading from a starting point to two different outcomes. Fill "mainIdea" (Start/Choice), "compareLeftTitle" (Path A), "compareLeftText" (Outcome A), "compareRightTitle" (Path B), "compareRightText" (Outcome B).
+26. "iceberg_hidden" — NO DRAWING! Iceberg waterline split: tiny visible tip above (success/result) vs huge hidden base below (daily habits/effort). Fill "compareLeftTitle" (Above tip), "compareLeftText" (short visible result), and "steps" (3-4 hidden factors below water, 1-3 words each).
+27. "battery_charge" — NO DRAWING! Visual battery meter filling up/down with percentage. Fill "statValue" (e.g. "25%", "80%", "100%"), "headlineText" (short label), and "steps" (2-3 energy drainers or chargers).
+28. "habit_tracker_grid" — NO DRAWING! 14-day mini habit streak calendar stamped with checkmarks. Fill "mainIdea" (Habit name) and "headlineText" (short motivation caption).
+29. "progress_stairs" — NO DRAWING! Ascending staircase rising toward a glowing goal flag. Fill "steps" (3 to 5 ascending stage labels, 1-3 words each) and "mainIdea" (Top goal).
+30. "traffic_light" — NO DRAWING! Red/Yellow/Green Traffic Light rules (Stop / Pause / Go). Fill "steps" with exactly 3 short actionable rules (Stop rule, Pause/Check rule, Go rule; 2-6 words each).
+31. "chat_bubble_dialogue" — NO DRAWING! Two alternating speech bubbles (Inner Doubt vs Wise Reframe / Mentor). Fill "compareLeftTitle" (Speaker 1), "compareLeftText" (Message 1), "compareRightTitle" (Speaker 2), "compareRightText" (Message 2).
+32. "radar_web" — NO DRAWING! Pentagonal skill/life radar chart (5 axes). Fill "steps" with exactly 5 short axis names (1-2 words each, e.g. Focus, Health, Wealth, Skills, Mindset).
+33. "hourglass_timer" — NO DRAWING! Classic Hourglass / Time-running-out metaphor for procrastination or deadlines. Fill "mainIdea" (Title), "statValue" (e.g. "24h" or "10 min"), and "headlineText" (short takeaway).
 
 Creative Rules:
 - Never use the same layoutTemplate twice in a row. Aim for ~35-50% visual scenes ("hero_visual" or "visual_bullets") and ~50-65% structured diagrams/typography ("cycle_loop", "timeline_flow", "pyramid_levels", "process_steps", "split_compare", "big_stat", "typography_quote", "key_points") so the video feels professionally edited and never cluttered!
@@ -966,7 +974,7 @@ Creative Rules:
     const scenesNeedingCustomSvg = [];
     if (GitHubSceneRepo.items.length > 0) {
       const usedPaths = new Set();
-      const NO_SVG_LAYOUTS = new Set(['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'question_focus', 'matrix_2x2', 'funnel_stages', 'quote_with_book', 'scale_balance', 'venn_overlap', 'visual_equation', 'bridge_gap', 'domino_effect', 'crossroads_fork']);
+      const NO_SVG_LAYOUTS = new Set(['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'question_focus', 'matrix_2x2', 'funnel_stages', 'quote_with_book', 'scale_balance', 'venn_overlap', 'visual_equation', 'bridge_gap', 'domino_effect', 'crossroads_fork', 'iceberg_hidden', 'battery_charge', 'habit_tracker_grid', 'progress_stairs', 'traffic_light', 'chat_bubble_dialogue', 'radar_web', 'hourglass_timer']);
       for (let i = 0; i < segData.scenes.length; i++) {
         const s = segData.scenes[i];
         const lType = String(s.layoutTemplate || 'hero_visual').toLowerCase();
@@ -1320,7 +1328,7 @@ const ArtDirectorV3 = {
 
     // Creative AI Director Templates (No-drawing typography, big stat, split compare, process steps, key points)
     const aiLayout = String(scene.aiLayoutTemplate || '').toLowerCase();
-    const isAiStructured = ['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'visual_bullets', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'wrong_belief_cross', 'question_focus', 'matrix_2x2', 'funnel_stages', 'stat_with_visual', 'quote_with_book', 'scale_balance', 'venn_overlap', 'visual_equation', 'bridge_gap', 'domino_effect', 'crossroads_fork'].includes(aiLayout);
+    const isAiStructured = ['typography_quote', 'big_stat', 'split_compare', 'process_steps', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'visual_bullets', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'wrong_belief_cross', 'question_focus', 'matrix_2x2', 'funnel_stages', 'stat_with_visual', 'quote_with_book', 'scale_balance', 'venn_overlap', 'visual_equation', 'bridge_gap', 'domino_effect', 'crossroads_fork', 'iceberg_hidden', 'battery_charge', 'habit_tracker_grid', 'progress_stairs', 'traffic_light', 'chat_bubble_dialogue', 'radar_web', 'hourglass_timer'].includes(aiLayout);
     if (isAiStructured) {
       const elements = [];
       const accent = scene.accent || '#4F46E5';
@@ -1360,9 +1368,10 @@ const ArtDirectorV3 = {
         });
       } else if (aiLayout === 'split_compare') {
         const lTitle = String(scene.aiCompareLeftTitle || 'Before').trim().slice(0, 32);
-        const lText = String(scene.aiCompareLeftText || scene.bullets?.[0] || '').trim().slice(0, 110);
-        const rTitle = String(scene.aiCompareRightTitle || 'After').trim().slice(0, 32);
-        const rText = String(scene.aiCompareRightText || scene.bullets?.[1] || '').trim().slice(0, 110);
+        const _spSents = String(scene.text || '').split(/(?<=[.!?؟])\s+/).map(s => s.trim()).filter(Boolean);
+        const lText = WB3_TextEngine.clean(scene.aiCompareLeftText || scene.aiSteps?.[0] || scene.bullets?.[0] || _spSents[0] || scene.aiMainIdea || '').slice(0, 110);
+        const rTitle = WB3_TextEngine.clean(scene.aiCompareRightTitle || 'After').slice(0, 32);
+        const rText = WB3_TextEngine.clean(scene.aiCompareRightText || scene.aiSteps?.[1] || scene.bullets?.[1] || _spSents[1] || scene.aiHeadlineText || '').slice(0, 110);
         const cardW = W * 0.39;
         const cardH = H * 0.52;
         const cardY = H * 0.27;
@@ -1698,10 +1707,11 @@ const ArtDirectorV3 = {
           });
         });
       } else if (aiLayout === 'myth_vs_fact') {
-        const lTitle = String(scene.aiCompareLeftTitle || 'Myth').trim().slice(0, 26);
-        const lText = String(scene.aiCompareLeftText || scene.bullets?.[0] || '').trim().slice(0, 108);
-        const rTitle = String(scene.aiCompareRightTitle || 'Fact').trim().slice(0, 26);
-        const rText = String(scene.aiCompareRightText || scene.bullets?.[1] || '').trim().slice(0, 108);
+        const _sents = String(scene.text || '').split(/(?<=[.!?؟])\s+/).map(s => s.trim()).filter(Boolean);
+        const lTitle = WB3_TextEngine.clean(scene.aiCompareLeftTitle || 'Myth').slice(0, 26);
+        const rTitle = WB3_TextEngine.clean(scene.aiCompareRightTitle || 'Fact').slice(0, 26);
+        const lText = WB3_TextEngine.clean(scene.aiCompareLeftText || scene.aiSteps?.[0] || scene.bullets?.[0] || _sents[0] || scene.aiHeadlineText || scene.aiMainIdea || 'Common misconception').slice(0, 108);
+        const rText = WB3_TextEngine.clean(scene.aiCompareRightText || scene.aiSteps?.[1] || scene.bullets?.[1] || _sents[1] || scene.aiMainIdea || 'Evidence-based reality').slice(0, 108);
         const cardW = W * 0.40;
         const cardH = H * 0.54;
         const cardY = H * 0.26;
@@ -1938,6 +1948,86 @@ const ArtDirectorV3 = {
           startLbl, lTitle, lText, rTitle, rText,
           x: W * 0.07, y: H * 0.23, w: W * 0.86, h: H * 0.60,
           start: 0.05, end: 0.90, color: accent
+        });
+      } else if (aiLayout === 'iceberg_hidden') {
+        const tipTitle = WB3_TextEngine.clean(scene.aiCompareLeftTitle || scene.aiMainIdea || 'Visible Result').slice(0, 28);
+        const hidden = (scene.aiSteps && scene.aiSteps.length ? scene.aiSteps : (scene.bullets || [])).filter(Boolean).slice(0, 4);
+        if (!hidden.length) hidden.push('Daily Habits', 'Consistency', 'Discipline');
+        elements.push({
+          id: 'ai_ice_0', kind: 'iceberg_viz',
+          tipTitle, hidden: hidden.map(s => WB3_TextEngine.clean(s).slice(0, 26)),
+          x: W * 0.08, y: H * 0.19, w: W * 0.84, h: H * 0.67,
+          start: 0.05, end: 0.90, color: '#0284C7'
+        });
+      } else if (aiLayout === 'battery_charge') {
+        const rawPct = parseInt(String(scene.aiStatValue || '75').replace(/\D+/g, ''), 10);
+        const pct = Math.max(5, Math.min(100, Number.isFinite(rawPct) ? rawPct : 75));
+        const lbl = WB3_TextEngine.clean(scene.aiHeadlineText || scene.aiMainIdea || 'Energy Level').slice(0, 48);
+        const notes = (scene.aiSteps && scene.aiSteps.length ? scene.aiSteps : []).filter(Boolean).slice(0, 3);
+        elements.push({
+          id: 'ai_bat_0', kind: 'battery_viz',
+          pct, label: lbl, notes: notes.map(s => WB3_TextEngine.clean(s).slice(0, 30)),
+          x: W * 0.10, y: H * 0.24, w: W * 0.80, h: H * 0.56,
+          start: 0.05, end: 0.90, color: pct >= 70 ? '#10B981' : (pct >= 35 ? '#F59E0B' : '#EF4444')
+        });
+      } else if (aiLayout === 'habit_tracker_grid') {
+        const title = WB3_TextEngine.clean(scene.aiMainIdea || 'Daily Habit Streak').slice(0, 36);
+        const cap = WB3_TextEngine.clean(scene.aiHeadlineText || 'Don’t break the chain').slice(0, 56);
+        elements.push({
+          id: 'ai_ht_0', kind: 'habit_grid_viz',
+          title, caption: cap,
+          x: W * 0.12, y: H * 0.22, w: W * 0.76, h: H * 0.60,
+          start: 0.05, end: 0.92, color: '#059669'
+        });
+      } else if (aiLayout === 'progress_stairs') {
+        const raw = (scene.aiSteps && scene.aiSteps.length ? scene.aiSteps : (scene.bullets || [])).filter(Boolean).slice(0, 5);
+        while (raw.length < 3) raw.push(`Step ${raw.length + 1}`);
+        const goal = WB3_TextEngine.clean(scene.aiMainIdea || 'Goal').slice(0, 24);
+        elements.push({
+          id: 'ai_st_0', kind: 'stairs_viz',
+          steps: raw.map(s => WB3_TextEngine.clean(s).slice(0, 22)), goal,
+          x: W * 0.08, y: H * 0.22, w: W * 0.84, h: H * 0.62,
+          start: 0.05, end: 0.92, color: accent
+        });
+      } else if (aiLayout === 'traffic_light') {
+        const raw = (scene.aiSteps && scene.aiSteps.length ? scene.aiSteps : (scene.bullets || [])).filter(Boolean).slice(0, 3);
+        const rules = [raw[0] || 'Stop distractions', raw[1] || 'Pause & breathe', raw[2] || 'Start small now'];
+        elements.push({
+          id: 'ai_tl_0', kind: 'traffic_viz',
+          rules: rules.map(s => WB3_TextEngine.clean(s).slice(0, 44)),
+          x: W * 0.14, y: H * 0.22, w: W * 0.72, h: H * 0.62,
+          start: 0.05, end: 0.90, color: accent
+        });
+      } else if (aiLayout === 'chat_bubble_dialogue') {
+        const _sents = String(scene.text || '').split(/(?<=[.!?؟])\s+/).map(s => s.trim()).filter(Boolean);
+        const sp1 = WB3_TextEngine.clean(scene.aiCompareLeftTitle || 'Doubt').slice(0, 24);
+        const msg1 = WB3_TextEngine.clean(scene.aiCompareLeftText || _sents[0] || 'Maybe I should wait until tomorrow...').slice(0, 96);
+        const sp2 = WB3_TextEngine.clean(scene.aiCompareRightTitle || 'Discipline').slice(0, 24);
+        const msg2 = WB3_TextEngine.clean(scene.aiCompareRightText || _sents[1] || 'Start with just 2 minutes right now.').slice(0, 96);
+        elements.push({
+          id: 'ai_chat_0', kind: 'dialogue_viz',
+          sp1, msg1, sp2, msg2,
+          x: W * 0.09, y: H * 0.22, w: W * 0.82, h: H * 0.60,
+          start: 0.05, end: 0.90, color: accent
+        });
+      } else if (aiLayout === 'radar_web') {
+        const raw = (scene.aiSteps && scene.aiSteps.length ? scene.aiSteps : ['Focus', 'Health', 'Wealth', 'Skills', 'Mindset']).filter(Boolean).slice(0, 5);
+        while (raw.length < 5) raw.push(`Area ${raw.length + 1}`);
+        elements.push({
+          id: 'ai_rad_0', kind: 'radar_viz',
+          axes: raw.map(s => WB3_TextEngine.clean(s).slice(0, 18)),
+          x: W * 0.16, y: H * 0.20, w: W * 0.68, h: H * 0.66,
+          start: 0.05, end: 0.90, color: accent
+        });
+      } else if (aiLayout === 'hourglass_timer') {
+        const title = WB3_TextEngine.clean(scene.aiMainIdea || 'Time Is Passing').slice(0, 32);
+        const val = WB3_TextEngine.clean(scene.aiStatValue || '24h').slice(0, 14);
+        const cap = WB3_TextEngine.clean(scene.aiHeadlineText || 'Use today intentionally').slice(0, 64);
+        elements.push({
+          id: 'ai_hg_0', kind: 'hourglass_viz',
+          title, val, caption: cap,
+          x: W * 0.10, y: H * 0.22, w: W * 0.80, h: H * 0.60,
+          start: 0.05, end: 0.92, color: '#D97706'
         });
       }
 
@@ -2601,6 +2691,8 @@ const GitHubSceneRepo = {
     const svg = await this.fetchSvg(relPath);
     if (!svg) return false;
     sc.aiSvgMarkup = svg;
+    const _svgT = new Set(['hero_visual', 'visual_bullets', 'stat_with_visual', 'wrong_belief_cross']);
+    if (!_svgT.has(sc.aiLayoutTemplate)) sc.aiLayoutTemplate = 'hero_visual';
     sc.repoSvgPath = relPath;
     sc.v3Plan = ArtDirectorV3.buildScenePlan(sc, sc.i || 0, state.wbScenes.length || 1, '', WB.W || 1280, WB.H || 720);
     return true;
@@ -2783,7 +2875,7 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
       const _cueKey = `${scene.i ?? 0}_${elItem.id || idx}`;
       if (elItem.kind === 'big_stat' || elItem.kind === 'hero_quote' || elItem.kind === 'highlight_question' || elItem.kind === 'red_cross_overlay' || elItem.kind === 'book_quote') {
         if (SFX.chime) SFX.chime(_cueKey);
-      } else if (['step_card', 'bullet_row', 'compare_card', 'cycle_node', 'timeline_node', 'pyramid_tier', 'wheel_diagram', 'cause_effect_col', 'myth_fact_card', 'matrix_quad', 'funnel_tier', 'balance_scale_viz', 'venn_viz', 'equation_viz', 'bridge_viz', 'domino_viz', 'crossroads_viz'].includes(elItem.kind)) {
+      } else if (['step_card', 'bullet_row', 'compare_card', 'cycle_node', 'timeline_node', 'pyramid_tier', 'wheel_diagram', 'cause_effect_col', 'myth_fact_card', 'matrix_quad', 'funnel_tier', 'balance_scale_viz', 'venn_viz', 'equation_viz', 'bridge_viz', 'domino_viz', 'crossroads_viz', 'iceberg_viz', 'battery_viz', 'habit_grid_viz', 'stairs_viz', 'traffic_viz', 'dialogue_viz', 'radar_viz', 'hourglass_viz'].includes(elItem.kind)) {
         if (SFX.pop) SFX.pop(_cueKey, 0.92 + (idx % 4) * 0.09);
       }
     }
@@ -3349,6 +3441,227 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
       drawEnd(elItem.x + 170, elItem.lTitle, elItem.lText, '#64748B');
       drawEnd(elItem.x + elItem.w - 170, elItem.rTitle, elItem.rText, '#059669');
       ctx.restore();
+    } else if (elItem.kind === 'iceberg_viz') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const cx = elItem.x + elItem.w / 2;
+      const waterY = elItem.y + elItem.h * 0.36;
+      ctx.save(); ctx.globalAlpha = alpha;
+      // Sky tint & deep ocean below
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.55)'; ctx.beginPath(); ctx.roundRect(elItem.x, elItem.y, elItem.w, waterY - elItem.y, [20,20,0,0]); ctx.fill();
+      ctx.fillStyle = 'rgba(12, 74, 110, 0.14)'; ctx.beginPath(); ctx.roundRect(elItem.x, waterY, elItem.w, elItem.y + elItem.h - waterY, [0,0,20,20]); ctx.fill();
+      // Iceberg peak above
+      ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#0369A1'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(cx, elItem.y + 30); ctx.lineTo(cx + 120, waterY); ctx.lineTo(cx - 120, waterY); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Huge base below
+      ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.strokeStyle = '#0C4A6E';
+      ctx.beginPath(); ctx.moveTo(cx - 120, waterY); ctx.lineTo(cx + 120, waterY); ctx.lineTo(cx + 250, elItem.y + elItem.h - 28); ctx.lineTo(cx - 250, elItem.y + elItem.h - 28); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Waterline
+      ctx.strokeStyle = '#0284C7'; ctx.lineWidth = 4; ctx.setLineDash([12, 8]);
+      ctx.beginPath(); ctx.moveTo(elItem.x, waterY); ctx.lineTo(elItem.x + elItem.w, waterY); ctx.stroke(); ctx.setLineDash([]);
+      // Tip label
+      ctx.font = '800 26px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, elItem.tipTitle, 'center');
+      ctx.fillStyle = '#0C4A6E'; ctx.textBaseline = 'middle'; ctx.fillText(elItem.tipTitle, cx, waterY - 46, 300);
+      // Hidden base labels
+      const hList = elItem.hidden || [];
+      hList.forEach((hl, k) => {
+        ctx.font = '700 24px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, hl, 'center');
+        ctx.fillStyle = '#0F172A';
+        ctx.fillText(`• ${hl}`, cx, waterY + 56 + k * 48, 420);
+      });
+      ctx.restore();
+    } else if (elItem.kind === 'battery_viz') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const fillP = (isPreview ? 1 : wbClamp(p / 0.85)) * (elItem.pct / 100);
+      const bw = 460, bh = 160;
+      const bx = elItem.x + (elItem.w - bw) / 2 - 14, by = elItem.y + 72;
+      ctx.save(); ctx.globalAlpha = alpha;
+      // Label above
+      ctx.font = '800 32px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, elItem.label, 'center');
+      ctx.fillStyle = textInk; ctx.textBaseline = 'middle'; ctx.fillText(elItem.label, elItem.x + elItem.w / 2, elItem.y + 26);
+      // Outer shell + terminal cap
+      ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 24); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#0F172A'; ctx.beginPath(); ctx.roundRect(bx + bw + 4, by + bh * 0.3, 24, bh * 0.4, 8); ctx.fill();
+      // Animated fill bar
+      const innerW = Math.max(12, (bw - 24) * fillP);
+      ctx.fillStyle = itemColor; ctx.beginPath(); ctx.roundRect(bx + 12, by + 12, innerW, bh - 24, 14); ctx.fill();
+      // Big percent readout
+      ctx.font = '800 56px "Inter", sans-serif'; ctx.direction = 'ltr'; ctx.fillStyle = '#0F172A';
+      ctx.textAlign = 'center'; ctx.fillText(`${elItem.pct}%`, bx + bw / 2, by + bh / 2);
+      // Notes below
+      const notes = elItem.notes || [];
+      if (notes.length) {
+        const sp = elItem.w / notes.length;
+        notes.forEach((nt, k) => {
+          ctx.font = '700 22px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, nt, 'center');
+          ctx.fillStyle = '#334155'; ctx.fillText(nt, elItem.x + sp * (k + 0.5), by + bh + 64, sp - 20);
+        });
+      }
+      ctx.restore();
+    } else if (elItem.kind === 'habit_grid_viz') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.32);
+      const cols = 7, rows = 2, cell = 94, gap = 14;
+      const gridW = cols * cell + (cols - 1) * gap;
+      const gx = elItem.x + (elItem.w - gridW) / 2, gy = elItem.y + 84;
+      const stamped = isPreview ? 14 : Math.floor(14 * wbClamp(p / 0.92));
+      ctx.save(); ctx.globalAlpha = alpha;
+      ctx.font = '800 32px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, elItem.title, 'center');
+      ctx.fillStyle = textInk; ctx.textBaseline = 'middle'; ctx.fillText(elItem.title, elItem.x + elItem.w / 2, elItem.y + 30);
+      for (let i = 0; i < 14; i++) {
+        const c = i % cols, r = Math.floor(i / cols);
+        const cx = gx + c * (cell + gap), cy = gy + r * (cell + gap);
+        const done = i < stamped;
+        ctx.fillStyle = done ? '#ECFDF5' : '#F8FAFC';
+        ctx.strokeStyle = done ? '#059669' : '#CBD5E1';
+        ctx.lineWidth = done ? 3.5 : 2;
+        ctx.beginPath(); ctx.roundRect(cx, cy, cell, cell, 16); ctx.fill(); ctx.stroke();
+        ctx.font = '700 16px "Inter", sans-serif'; ctx.direction = 'ltr'; ctx.fillStyle = '#64748B';
+        ctx.textAlign = 'center'; ctx.fillText(`D${i + 1}`, cx + cell / 2, cy + 24);
+        if (done) {
+          ctx.font = '800 36px "Inter", sans-serif'; ctx.fillStyle = '#059669';
+          ctx.fillText('✓', cx + cell / 2, cy + 60);
+        }
+      }
+      ctx.font = '700 24px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, elItem.caption, 'center');
+      ctx.fillStyle = '#059669'; ctx.fillText(elItem.caption, elItem.x + elItem.w / 2, gy + rows * (cell + gap) + 34);
+      ctx.restore();
+    } else if (elItem.kind === 'stairs_viz') {
+      const steps = elItem.steps || [];
+      const n = Math.max(3, steps.length);
+      const sw = elItem.w / (n + 0.35);
+      const baseY = elItem.y + elItem.h - 24;
+      const stepH = (elItem.h - 90) / n;
+      const showN = isPreview ? n : Math.ceil(n * wbClamp(p / 0.85));
+      ctx.save();
+      steps.forEach((st, k) => {
+        if (k >= showN) return;
+        const sx = elItem.x + k * sw;
+        const sy = baseY - (k + 1) * stepH;
+        const h = (k + 1) * stepH;
+        ctx.fillStyle = k === n - 1 ? '#059669' : (k % 2 === 0 ? itemColor : '#334155');
+        ctx.beginPath(); ctx.roundRect(sx + 4, sy, sw - 8, h, [12,12,0,0]); ctx.fill();
+        ctx.font = '800 22px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, st, 'center');
+        ctx.fillStyle = '#FFFFFF'; ctx.textBaseline = 'middle';
+        ctx.fillText(st, sx + sw / 2, sy + 30, sw - 20);
+        if (k === n - 1) {
+          // Goal flag on peak step
+          const fx = sx + sw / 2, fy = sy - 6;
+          ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy - 52); ctx.stroke();
+          ctx.fillStyle = '#F59E0B';
+          ctx.beginPath(); ctx.moveTo(fx, fy - 52); ctx.lineTo(fx + 54, fy - 36); ctx.lineTo(fx, fy - 20); ctx.closePath(); ctx.fill();
+          ctx.font = '800 22px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, elItem.goal, 'center');
+          ctx.fillStyle = '#0F172A'; ctx.fillText(elItem.goal, fx + 40, fy - 70);
+        }
+      });
+      ctx.restore();
+    } else if (elItem.kind === 'traffic_viz') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const cols = ['#EF4444', '#F59E0B', '#10B981'];
+      const tags = ['STOP', 'PAUSE', 'GO'];
+      const rules = elItem.rules || [];
+      const rowH = (elItem.h - 32) / 3;
+      ctx.save(); ctx.globalAlpha = alpha;
+      // Housing bar
+      ctx.fillStyle = '#0F172A'; ctx.beginPath(); ctx.roundRect(elItem.x, elItem.y, 136, elItem.h, 30); ctx.fill();
+      rules.forEach((rl, k) => {
+        const cy = elItem.y + rowH * (k + 0.5) + 16;
+        ctx.fillStyle = cols[k]; ctx.beginPath(); ctx.arc(elItem.x + 68, cy, 40, 0, Math.PI * 2); ctx.fill();
+        ctx.font = '800 15px "Inter", sans-serif'; ctx.direction = 'ltr'; ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(tags[k], elItem.x + 68, cy);
+        // Rule card beside lamp
+        const rx = elItem.x + 168, rw = elItem.w - 168;
+        ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = cols[k]; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(rx, cy - 42, rw, 84, 18); ctx.fill(); ctx.stroke();
+        ctx.font = '700 28px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, rl, 'center');
+        ctx.fillStyle = textInk; ctx.fillText(rl, rx + rw / 2, cy, rw - 36);
+      });
+      ctx.restore();
+    } else if (elItem.kind === 'dialogue_viz') {
+      const a1 = isPreview ? 1 : wbClamp(p / 0.45);
+      const a2 = isPreview ? 1 : wbClamp((p - 0.38) / 0.45);
+      const drawBubble = (bx, by, bw, bh, sp, msg, bg, stroke, alpha) => {
+        if (alpha <= 0) return;
+        ctx.save(); ctx.globalAlpha = alpha;
+        ctx.fillStyle = bg; ctx.strokeStyle = stroke; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 26); ctx.fill(); ctx.stroke();
+        ctx.font = '800 22px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, sp, 'start');
+        ctx.fillStyle = stroke; ctx.textBaseline = 'middle';
+        ctx.fillText(sp, WB3_TextEngine.isArabic(sp) ? bx + bw - 30 : bx + 30, by + 34);
+        ctx.font = '700 28px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, msg, 'center');
+        ctx.fillStyle = textInk;
+        const ls = WB3_TextEngine.wrap(ctx, msg, bw - 56, ctx.font, 3);
+        ls.forEach((ln, li) => ctx.fillText(ln, bx + bw / 2, by + bh * 0.60 + (li - (ls.length - 1) / 2) * 36));
+        ctx.restore();
+      };
+      drawBubble(elItem.x, elItem.y + 10, elItem.w * 0.72, elItem.h * 0.42, elItem.sp1, elItem.msg1, '#FEF2F2', '#DC2626', a1);
+      drawBubble(elItem.x + elItem.w * 0.28, elItem.y + elItem.h * 0.54, elItem.w * 0.72, elItem.h * 0.42, elItem.sp2, elItem.msg2, '#ECFDF5', '#059669', a2);
+    } else if (elItem.kind === 'radar_viz') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const axes = elItem.axes || [];
+      const n = 5;
+      const cx = elItem.x + elItem.w / 2, cy = elItem.y + elItem.h / 2 + 10;
+      const r = Math.min(185, elItem.h * 0.40);
+      const vals = [0.85, 0.72, 0.88, 0.66, 0.80];
+      const grow = isPreview ? 1 : wbClamp(p / 0.85);
+      ctx.save(); ctx.globalAlpha = alpha;
+      // Grid rings
+      [0.33, 0.66, 1].forEach(sc => {
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
+          const px = cx + Math.cos(a) * r * sc, py = cy + Math.sin(a) * r * sc;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath(); ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1.8; ctx.stroke();
+      });
+      // Data polygon
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
+        const vr = r * vals[i] * grow;
+        const px = cx + Math.cos(a) * vr, py = cy + Math.sin(a) * vr;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fillStyle = 'rgba(79, 70, 229, 0.22)'; ctx.fill();
+      ctx.strokeStyle = itemColor; ctx.lineWidth = 3.5; ctx.stroke();
+      // Axis labels
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
+        const lx = cx + Math.cos(a) * (r + 44), ly = cy + Math.sin(a) * (r + 34);
+        ctx.font = '800 23px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, axes[i], 'center');
+        ctx.fillStyle = textInk; ctx.textBaseline = 'middle'; ctx.fillText(axes[i] || '', lx, ly);
+      }
+      ctx.restore();
+    } else if (elItem.kind === 'hourglass_viz') {
+      const alpha = isPreview ? 1 : wbClamp(p / 0.35);
+      const sand = isPreview ? 0.72 : wbClamp(p / 0.9);
+      const hx = elItem.x + 170, hy = elItem.y + elItem.h / 2;
+      const hw = 100, hh = 150;
+      ctx.save(); ctx.globalAlpha = alpha;
+      // Frame bars
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath(); ctx.roundRect(hx - hw - 16, hy - hh - 16, (hw + 16) * 2, 18, 8); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(hx - hw - 16, hy + hh - 2, (hw + 16) * 2, 18, 8); ctx.fill();
+      // Glass triangles
+      ctx.fillStyle = '#FFFBEB'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(hx - hw, hy - hh); ctx.lineTo(hx + hw, hy - hh); ctx.lineTo(hx, hy); ctx.lineTo(hx + hw, hy + hh); ctx.lineTo(hx - hw, hy + hh); ctx.lineTo(hx, hy); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Sand bottom growing
+      const bh = hh * sand;
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath(); ctx.moveTo(hx - hw * 0.85, hy + hh - 3); ctx.lineTo(hx + hw * 0.85, hy + hh - 3); ctx.lineTo(hx, hy + hh - bh); ctx.closePath(); ctx.fill();
+      // Right side text readout
+      const tx = elItem.x + 360, tw = elItem.w - 360;
+      ctx.font = '800 32px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, elItem.title, 'start');
+      ctx.fillStyle = '#0F172A'; ctx.textBaseline = 'middle';
+      ctx.fillText(elItem.title, WB3_TextEngine.isArabic(elItem.title) ? tx + tw : tx, hy - 70);
+      ctx.font = '800 84px "Inter", sans-serif'; ctx.direction = 'ltr'; ctx.fillStyle = '#D97706';
+      ctx.textAlign = 'left'; ctx.fillText(elItem.val, tx, hy + 10);
+      ctx.font = '700 26px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, elItem.caption, 'start');
+      ctx.fillStyle = '#475569';
+      ctx.fillText(elItem.caption, WB3_TextEngine.isArabic(elItem.caption) ? tx + tw : tx, hy + 90, tw);
+      ctx.restore();
     } else if (elItem.kind === 'label') {
       setTip(WB3_drawLabelText(ctx, elItem.label, elItem.x + elItem.w / 2, elItem.y + elItem.h / 2, elItem.w, 44, textInk, p));
     } else if (elItem.kind === 'arrow') {
@@ -3726,9 +4039,9 @@ function WB3_renderScenePlan(ctx, scene, t, opts = {}) {
 
   ctx.restore();
   if (state.wbShowSubs) { ctx.save(); ctx.scale(S, S); drawSubtitleBar(ctx, scene, t); ctx.restore(); }
-  const live = opts.hand && t < 0.985 ? liveTip : null;
+  const live = (opts.hand && t < 0.985 && liveTip && liveTip.drawing) ? liveTip : null;
   const _dsCfg = (typeof WB3_DESIGN_STYLES !== 'undefined' && WB3_DESIGN_STYLES[state.wbDesignPreset]) || null;
-  const _isPureCardLayout = plan && ['typography_quote', 'big_stat', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'question_focus', 'matrix_2x2', 'funnel_stages', 'quote_with_book', 'scale_balance', 'venn_overlap', 'visual_equation', 'bridge_gap', 'domino_effect', 'crossroads_fork'].includes(plan.layoutTemplate);
+  const _isPureCardLayout = plan && ['typography_quote', 'big_stat', 'key_points', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'question_focus', 'matrix_2x2', 'funnel_stages', 'quote_with_book', 'scale_balance', 'venn_overlap', 'visual_equation', 'bridge_gap', 'domino_effect', 'crossroads_fork', 'iceberg_hidden', 'battery_charge', 'habit_tracker_grid', 'progress_stairs', 'traffic_light', 'chat_bubble_dialogue', 'radar_web', 'hourglass_timer'].includes(plan.layoutTemplate);
   const _showHandNow = opts.hand && state.wbShowHand !== false && (!_dsCfg || _dsCfg.hand !== false) && !_isPureCardLayout;
   if (_showHandNow) WB3_drawHandWithAngle(ctx, live);
   if (typeof SFX !== 'undefined' && SFX.pen) SFX.pen(live);
@@ -4132,7 +4445,7 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
                   <input id="wb3-upload-sketch" type="file" accept="image/*" class="hidden" />
                 </label>
               </div>
-              <div class="mt-2 rounded-lg border border-sky-200 bg-sky-50/80 p-2.5 space-y-2">
+              <div id="wb3-repo-card" class="mt-3 rounded-xl border border-sky-200 bg-sky-50/90 p-3 space-y-2 shadow-sm">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span class="text-[11px] font-extrabold text-sky-950">مكتبة مشاهد GitHub SVG (20,000+ رسمة عبر catalog.json)</span>
                   <span id="wb3-repo-status" class="text-[10px] font-bold text-sky-800">${GitHubSceneRepo.items.length ? `محمّل: ${GitHubSceneRepo.items.length} رسمة` : 'غير متصل'}</span>
@@ -4162,6 +4475,11 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
               </div>
             `;
             host.appendChild(panel);
+            const _repoCard = panel.querySelector('#wb3-repo-card');
+            const _aiPanel = document.getElementById('wb-gemini-panel');
+            if (_repoCard && _aiPanel && _aiPanel.parentElement) {
+              _aiPanel.after(_repoCard);
+            }
             panel.querySelector('#wb3-scene-type-select').addEventListener('change', (e) => {
               const sc = state.wbScenes[state.wbCurrentSceneIdx];
               if (!sc) return;
@@ -4199,7 +4517,7 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
             });
 
             const renderRepoAlts = (matches) => {
-              const box = panel.querySelector('#wb3-repo-alts');
+              const box = document.querySelector('#wb3-repo-alts');
               if (!box) return;
               box.innerHTML = '';
               const sc = state.wbScenes[state.wbCurrentSceneIdx];
@@ -4214,6 +4532,11 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
                   if (!sc) return;
                   const ok = await GitHubSceneRepo.applyToScene(sc, m.p);
                   if (ok) {
+                    const svgTemplates = new Set(['hero_visual', 'visual_bullets', 'stat_with_visual', 'wrong_belief_cross']);
+                    if (!svgTemplates.has(sc.aiLayoutTemplate)) sc.aiLayoutTemplate = 'hero_visual';
+                    if (typeof ArtDirectorV3 !== 'undefined') {
+                      sc.v3Plan = ArtDirectorV3.buildScenePlan(sc, state.wbCurrentSceneIdx, state.wbScenes[state.wbCurrentSceneIdx - 1]?.v3Plan?.sceneType);
+                    }
                     previewSceneInstant(state.wbCurrentSceneIdx);
                     renderRepoAlts(matches);
                     showToast(`تم تطبيق: ${m.p}`, 'success');
@@ -4224,12 +4547,12 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
             };
             window._wb3RenderRepoAlts = renderRepoAlts;
 
-            panel.querySelector('#wb3-btn-load-repo')?.addEventListener('click', async () => {
-              const rInput = panel.querySelector('#wb3-gh-repo');
-              const bInput = panel.querySelector('#wb3-gh-branch');
+            document.querySelector('#wb3-btn-load-repo')?.addEventListener('click', async () => {
+              const rInput = document.querySelector('#wb3-gh-repo');
+              const bInput = document.querySelector('#wb3-gh-branch');
               const r = rInput?.value;
               const b = bInput?.value || 'main';
-              const st = panel.querySelector('#wb3-repo-status');
+              const st = document.querySelector('#wb3-repo-status');
               const parsed = GitHubSceneRepo.saveSettings(r, b);
               if (rInput && parsed.repo) rInput.value = parsed.repo;
               if (bInput && parsed.branch) bInput.value = parsed.branch;
@@ -4245,18 +4568,18 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
               }
             });
 
-            panel.querySelector('#wb3-btn-apply-repo')?.addEventListener('click', async () => {
+            document.querySelector('#wb3-btn-apply-repo')?.addEventListener('click', async () => {
               if (!state.wbScenes.length) { showToast('أنشئ المشاهد أولاً.', 'warning'); return; }
-              const r = panel.querySelector('#wb3-gh-repo')?.value;
-              const b = panel.querySelector('#wb3-gh-branch')?.value || 'main';
+              const r = document.querySelector('#wb3-gh-repo')?.value;
+              const b = document.querySelector('#wb3-gh-branch')?.value || 'main';
               if (r) GitHubSceneRepo.saveSettings(r, b);
-              const btn = panel.querySelector('#wb3-btn-apply-repo');
+              const btn = document.querySelector('#wb3-btn-apply-repo');
               btn.disabled = true;
               try {
                 const ok = await GitHubSceneRepo.applyToAllScenes((cur, tot) => {
                   btn.textContent = `جاري الجلب ${cur}/${tot}...`;
                 });
-                const st = panel.querySelector('#wb3-repo-status');
+                const st = document.querySelector('#wb3-repo-status');
                 if (st && GitHubSceneRepo.items.length) st.textContent = `محمّل: ${GitHubSceneRepo.items.length} رسمة`;
                 previewSceneInstant(state.wbCurrentSceneIdx || 0);
                 WB3_updateInspector();
@@ -4269,20 +4592,20 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
               }
             });
 
-            panel.querySelectorAll('.wb3-gh-preset').forEach((pBtn) => {
+            document.querySelectorAll('.wb3-gh-preset').forEach((pBtn) => {
               pBtn.addEventListener('click', () => {
-                const rInput = panel.querySelector('#wb3-gh-repo');
-                const bInput = panel.querySelector('#wb3-gh-branch');
+                const rInput = document.querySelector('#wb3-gh-repo');
+                const bInput = document.querySelector('#wb3-gh-branch');
                 if (rInput) rInput.value = pBtn.getAttribute('data-gh-preset') || '';
                 if (bInput) bInput.value = 'main';
-                panel.querySelector('#wb3-btn-load-repo')?.click();
+                document.querySelector('#wb3-btn-load-repo')?.click();
               });
             });
 
-            panel.querySelector('#wb3-local-svg-folder')?.addEventListener('change', async (e) => {
+            document.querySelector('#wb3-local-svg-folder')?.addEventListener('change', async (e) => {
               const files = e.target.files;
               if (!files || !files.length) return;
-              const st = panel.querySelector('#wb3-repo-status');
+              const st = document.querySelector('#wb3-repo-status');
               if (st) st.textContent = 'جاري قراءة ملفات SVG المحلية...';
               const count = await GitHubSceneRepo.loadLocalFiles(files);
               if (count > 0) {
@@ -4294,8 +4617,8 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
               }
             });
 
-            panel.querySelector('#wb3-btn-repo-search')?.addEventListener('click', () => {
-              const q = panel.querySelector('#wb3-repo-search')?.value || '';
+            document.querySelector('#wb3-btn-repo-search')?.addEventListener('click', () => {
+              const q = document.querySelector('#wb3-repo-search')?.value || '';
               const matches = GitHubSceneRepo.search(q, 6);
               const sc = state.wbScenes[state.wbCurrentSceneIdx];
               if (sc) sc.repoMatches = matches;
