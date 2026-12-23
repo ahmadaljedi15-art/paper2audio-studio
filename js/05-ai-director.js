@@ -857,6 +857,190 @@ const AIDirectorV3 = {
     }
     if (curChunk.trim()) textChunks.push(curChunk.trim());
 
+    const WB3_TEMPLATE_FAMILY = {
+      // Visual (SVG artwork)
+      hero_visual: 'visual', visual_bullets: 'visual', stat_with_visual: 'visual', wrong_belief_cross: 'visual',
+      // Compare & Decision
+      split_compare: 'compare', myth_vs_fact: 'compare', scale_balance: 'compare', crossroads_fork: 'compare',
+      chat_bubble_dialogue: 'compare', venn_overlap: 'compare',
+      // Sequence & Journey
+      process_steps: 'sequence', cycle_loop: 'sequence', timeline_flow: 'sequence', progress_stairs: 'sequence',
+      bridge_gap: 'sequence', domino_effect: 'sequence',
+      // Structure & Systems
+      pyramid_levels: 'structure', matrix_2x2: 'structure', funnel_stages: 'structure', wheel_segments: 'structure',
+      radar_web: 'structure', cause_effect_pairs: 'structure', visual_equation: 'structure', iceberg_hidden: 'structure',
+      traffic_light: 'structure',
+      // Metrics, Energy & Time
+      big_stat: 'metrics', battery_charge: 'metrics', habit_tracker_grid: 'metrics', hourglass_timer: 'metrics',
+      // Editorial & Spotlight
+      typography_quote: 'editorial', quote_with_book: 'editorial', question_focus: 'editorial', key_points: 'editorial'
+    };
+
+    const WB3_VALID_TEMPLATES = new Set(Object.keys(WB3_TEMPLATE_FAMILY));
+
+    function WB3_extractStatFromText(txt) {
+      const s = String(txt || '');
+      const m = s.match(/(\b\d+(?:[.,]\d+)?\s*(?:%|x|X|×|hrs?|h|mins?|m|days?|d|yrs?|y|weeks?|k|M|B)\b|\b\d{1,3}\/\d{1,3}\b|\$\d+(?:[.,]\d+)?[kMB]?)/);
+      return m ? m[1].trim() : '';
+    }
+
+    function WB3_splitTwoClauses(txt) {
+      const clean = String(txt || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return ['', ''];
+      const parts = clean.split(/(?:[.!?؟;؛]+|\s+—\s+|\s+vs\.?\s+|\s+مقابل\s+|\s+بينما\s+|\s+لكن\s+|\s+however\s+|\s+while\s+)/i)
+        .map(p => p.trim()).filter(p => p.length > 2);
+      if (parts.length >= 2) return [WB3_limitWords(parts[0], 10), WB3_limitWords(parts[1], 10)];
+      const words = clean.split(' ');
+      if (words.length >= 6) {
+        const mid = Math.ceil(words.length / 2);
+        return [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
+      }
+      return [clean, ''];
+    }
+
+    function WB3_validateAndRepairScene(raw, prevLayout, prevFamily) {
+      const s = { ...raw };
+      let tpl = String(s.layoutTemplate || 'hero_visual').toLowerCase().trim();
+      if (!WB3_VALID_TEMPLATES.has(tpl)) tpl = 'hero_visual';
+
+      const steps = Array.isArray(s.steps)
+        ? s.steps.map(x => String(x || '').trim()).filter(Boolean).slice(0, 6)
+        : [];
+      const narr = String(s.narrationText || '').trim();
+      const head = String(s.headlineText || '').trim();
+      const main = String(s.mainIdea || '').trim();
+      let stat = String(s.statValue || '').trim();
+      let leftT = String(s.compareLeftTitle || '').trim();
+      let leftX = String(s.compareLeftText || '').trim();
+      let rightT = String(s.compareRightTitle || '').trim();
+      let rightX = String(s.compareRightText || '').trim();
+      const repairs = [];
+
+      // 1. Validate cause_effect_pairs requires "=>"
+      if (tpl === 'cause_effect_pairs') {
+        const goodPairs = steps.filter(x => x.includes('=>') || x.includes('->') || x.includes('→'));
+        if (goodPairs.length >= 2) {
+          s.steps = goodPairs.map(x => x.replace(/->|→/g, '=>')).slice(0, 3);
+        } else if (steps.length >= 2) {
+          tpl = 'process_steps';
+          repairs.push('cause_effect_pairs->process_steps(missing =>)');
+        } else {
+          tpl = 'hero_visual';
+          repairs.push('cause_effect_pairs->hero_visual(too few steps)');
+        }
+      }
+
+      // 2. Validate strict-count structure templates
+      if (tpl === 'radar_web' && steps.length < 5) {
+        tpl = steps.length >= 4 ? 'wheel_segments' : (steps.length >= 2 ? 'key_points' : 'hero_visual');
+        repairs.push(`radar_web->${tpl}(steps=${steps.length})`);
+      }
+      if (tpl === 'matrix_2x2' && steps.length < 4) {
+        tpl = steps.length >= 2 ? 'key_points' : 'split_compare';
+        repairs.push(`matrix_2x2->${tpl}(steps=${steps.length})`);
+      }
+      if ((tpl === 'pyramid_levels' || tpl === 'visual_equation' || tpl === 'traffic_light') && steps.length < 3) {
+        tpl = steps.length >= 2 ? 'process_steps' : 'hero_visual';
+        repairs.push(`${s.layoutTemplate}->${tpl}(steps=${steps.length})`);
+      }
+      if ((tpl === 'cycle_loop' || tpl === 'timeline_flow' || tpl === 'funnel_stages' || tpl === 'progress_stairs' || tpl === 'domino_effect') && steps.length < 3) {
+        tpl = steps.length >= 2 ? 'process_steps' : 'hero_visual';
+        repairs.push(`${s.layoutTemplate}->${tpl}(steps=${steps.length})`);
+      }
+      if (tpl === 'wheel_segments' && steps.length < 4) {
+        tpl = steps.length >= 2 ? 'key_points' : 'hero_visual';
+        repairs.push(`wheel_segments->${tpl}(steps=${steps.length})`);
+      }
+      if ((tpl === 'process_steps' || tpl === 'key_points' || tpl === 'visual_bullets') && steps.length < 2) {
+        tpl = 'hero_visual';
+        repairs.push(`${s.layoutTemplate}->hero_visual(steps=${steps.length})`);
+      }
+
+      // 3. Validate stat-based templates
+      if (tpl === 'big_stat' || tpl === 'stat_with_visual' || tpl === 'battery_charge' || tpl === 'hourglass_timer') {
+        if (!stat) stat = WB3_extractStatFromText(head + ' ' + narr);
+        if (!stat && (tpl === 'big_stat' || tpl === 'stat_with_visual')) {
+          tpl = tpl === 'stat_with_visual' ? 'hero_visual' : (head || main ? 'typography_quote' : 'hero_visual');
+          repairs.push(`${s.layoutTemplate}->${tpl}(no stat)`);
+        }
+        s.statValue = stat || (tpl === 'battery_charge' ? '50%' : (tpl === 'hourglass_timer' ? '24h' : ''));
+      }
+
+      // 4. Validate two-sided compare templates (ensure non-empty text)
+      if (tpl === 'split_compare' || tpl === 'myth_vs_fact' || tpl === 'scale_balance' || tpl === 'crossroads_fork' || tpl === 'chat_bubble_dialogue') {
+        if (!leftX || !rightX) {
+          if (steps.length >= 2) {
+            if (!leftX) leftX = steps[0];
+            if (!rightX) rightX = steps[1];
+          } else {
+            const [c1, c2] = WB3_splitTwoClauses(narr || head || main);
+            if (!leftX) leftX = c1;
+            if (!rightX) rightX = c2;
+          }
+        }
+        if (!leftT) leftT = tpl === 'myth_vs_fact' ? 'Myth' : (tpl === 'chat_bubble_dialogue' ? 'Doubt' : 'Before');
+        if (!rightT) rightT = tpl === 'myth_vs_fact' ? 'Fact' : (tpl === 'chat_bubble_dialogue' ? 'Truth' : 'After');
+        if (!leftX && !rightX) {
+          tpl = 'hero_visual';
+          repairs.push(`${s.layoutTemplate}->hero_visual(empty compare)`);
+        }
+        s.compareLeftTitle = leftT; s.compareLeftText = leftX;
+        s.compareRightTitle = rightT; s.compareRightText = rightX;
+      }
+
+      if (tpl === 'venn_overlap') {
+        if (!leftT || !rightT) {
+          tpl = 'hero_visual';
+          repairs.push('venn_overlap->hero_visual(missing labels)');
+        }
+      }
+
+      if (tpl === 'iceberg_hidden' && steps.length < 2) {
+        tpl = (leftX || rightX) ? 'split_compare' : 'hero_visual';
+        repairs.push(`iceberg_hidden->${tpl}(steps=${steps.length})`);
+      }
+
+      if (tpl === 'bridge_gap' && (!leftT || !rightT) && steps.length < 2) {
+        tpl = steps.length >= 2 ? 'process_steps' : 'hero_visual';
+        repairs.push(`bridge_gap->${tpl}(missing gap ends)`);
+      }
+
+      // 5. Validate headline-based editorial templates
+      if (tpl === 'typography_quote' || tpl === 'quote_with_book' || tpl === 'question_focus' || tpl === 'wrong_belief_cross') {
+        if (!head && !main) {
+          s.headlineText = WB3_limitWords(narr, 12);
+        }
+        if (tpl === 'question_focus' && !(s.headlineText || head).includes('?') && !(s.headlineText || head).includes('؟')) {
+          tpl = 'typography_quote';
+          repairs.push('question_focus->typography_quote(no question mark)');
+        }
+      }
+
+      // 6. Anti-repetition: prevent exact duplicate template back-to-back
+      if (prevLayout && tpl === prevLayout) {
+        if (steps.length >= 2 && tpl !== 'key_points') tpl = 'key_points';
+        else if (head && tpl !== 'typography_quote') tpl = 'typography_quote';
+        else tpl = tpl === 'hero_visual' ? (head || narr ? 'typography_quote' : 'hero_visual') : 'hero_visual';
+        repairs.push(`dedupe(${prevLayout}->${tpl})`);
+      }
+
+      // 7. Keep family-level rhythm clean (avoid 2 identical families when non-visual repeats)
+      const fam = WB3_TEMPLATE_FAMILY[tpl] || 'visual';
+      if (prevFamily && fam === prevFamily && fam !== 'visual' && (!s.searchQueries || s.searchQueries.length > 0)) {
+        if (fam !== 'editorial' && head && head.split(' ').length >= 4) {
+          // keep editorial safe option only if needed
+        }
+      }
+
+      s.layoutTemplate = tpl;
+      if (!s.steps || !Array.isArray(s.steps)) s.steps = steps;
+      else s.steps = tpl === 'cause_effect_pairs' ? s.steps : steps;
+      if (repairs.length) {
+        try { console.debug('[WB3 Director Guard]', repairs.join(', ')); } catch (_) {}
+      }
+      return s;
+    }
+
     const WB3_LAYOUT_TEMPLATES = ['hero_visual', 'visual_bullets', 'typography_quote', 'big_stat', 'split_compare', 'process_steps', 'cycle_loop', 'timeline_flow', 'pyramid_levels', 'key_points', 'wheel_segments', 'cause_effect_pairs', 'myth_vs_fact', 'wrong_belief_cross', 'question_focus', 'matrix_2x2', 'funnel_stages', 'stat_with_visual', 'quote_with_book', 'scale_balance', 'venn_overlap', 'visual_equation', 'bridge_gap', 'domino_effect', 'crossroads_fork', 'iceberg_hidden', 'battery_charge', 'habit_tracker_grid', 'progress_stairs', 'traffic_light', 'chat_bubble_dialogue', 'radar_web', 'hourglass_timer'];
     const segSchema = {
       type: 'OBJECT',
@@ -900,12 +1084,15 @@ const AIDirectorV3 = {
       }
       const prevSceneType = allSegScenes.length ? allSegScenes[allSegScenes.length - 1].sceneType : '';
       const prevLayout = allSegScenes.length ? (allSegScenes[allSegScenes.length - 1].layoutTemplate || '') : '';
+      const prevFamily = prevLayout ? (WB3_TEMPLATE_FAMILY[prevLayout] || '') : '';
+      const recentList = allSegScenes.slice(-4).map(x => x.layoutTemplate).filter(Boolean).join(', ');
       const segPrompt = `You are an elite YouTube Explainer & Whiteboard Art Director (combining the best of Vox, Ali Abdaal, Kurzgesagt, and RSA Animate).
-You have FULL creative freedom to design each scene so the video feels dynamic, editorial, and deeply engaging — NEVER repetitive!
+You have 33 engineered layout templates grouped into 6 clear FAMILIES. Pick the BEST family first for the meaning of the sentence, then pick the most accurate exact template inside it — and fill ONLY the exact required fields for that template!
+
 Break EVERY sentence in the script part below into coherent, self-contained visual scenes (each 1-3 sentences, 5-12 seconds of narration).
 CRITICAL: Do NOT summarize, skip, or shorten the script! Every single idea and sentence in this part MUST appear in narrationText across your scenes.
 Art Direction Brief: ${brief || 'Clear, engaging educational storytelling'}.${repoVocabHint}${prevSceneType ? `
-Previous sceneType was "${prevSceneType}" — choose a different one and vary layoutTemplate.` : ''}
+ANTI-REPETITION: Previous scene used sceneType="${prevSceneType}", layoutTemplate="${prevLayout}", family="${prevFamily}". Recent layouts: [${recentList}]. Choose a DIFFERENT layoutTemplate AND prefer a DIFFERENT family!` : ''}
 
 ${visualNotes.length && cIdx === 0 ? `Director Visual Notes (use for searchQueries ONLY, do NOT put in narrationText): ${visualNotes.join(' | ')}
 ` : ''}SCRIPT PART (${cIdx + 1}/${textChunks.length}):
@@ -913,48 +1100,68 @@ ${textChunks[cIdx]}
 
 Return JSON ONLY matching the schema.
 
-LAYOUT TEMPLATES (layoutTemplate) — mix them freely based on what explains the sentence BEST:
-1. "hero_visual" — Best when an illustration/scene genuinely helps visualize the action or concept. Put concrete searchQueries & 1-2 short labels.
-2. "typography_quote" — NO DRAWING! Use for powerful statements, rules, hooks, book quotes, or dramatic emphasis. Fill "headlineText" (6 to 14 impactful words).
-3. "big_stat" — NO DRAWING! Use whenever a number, percentage, multiplier, or timeframe stands out (e.g. "1%", "37x", "80/20", "21 Days"). Fill "statValue" and "headlineText" (short explanation).
-4. "split_compare" — NO DRAWING! Use for contrasts, Before vs After, Myth vs Fact, Old vs New, Good vs Bad. Fill "compareLeftTitle", "compareLeftText", "compareRightTitle", "compareRightText".
-5. "process_steps" — NO DRAWING! Use for sequential workflows, cause->effect chains, or 2-4 steps linked by smooth curved arrows. Fill "steps" (array of 2 to 4 concise step phrases, 2-5 words each).
-6. "key_points" — NO DRAWING! Use for lists, takeaways, principles, or recap points. Fill "steps" (array of 2 to 4 concise takeaway phrases, 3-7 words each).
-7. "visual_bullets" — Illustration SVG on one side + 2 to 3 structured numbered takeaways on the other! Fill "searchQueries" (concrete English scene words) AND "steps" (2 to 3 crisp phrases, 2-6 words each).
-8. "cycle_loop" — NO DRAWING! Use for feedback loops, habit loops (Cue→Craving→Response→Reward), or repeating cycles. Fill "steps" (3 or 4 concise cycle stage names, 1-4 words each).
-9. "timeline_flow" — NO DRAWING! Use for evolution over time, history, stories, or milestones. Fill "steps" (3 or 4 concise milestones in chronological order, 2-5 words each; e.g. "Day 1: Start small").
-10. "pyramid_levels" — NO DRAWING! Use for hierarchies, priorities, foundations-to-mastery, or layered concepts. Fill "steps" (exactly 3 concise levels ordered BOTTOM foundation → MIDDLE → TOP peak, 2-5 words each).
-11. "wheel_segments" — NO DRAWING! (Life Wheel / Pie-Wheel Diagram). Use for balanced pillars, dimensions, categories, or life areas (e.g. Health, Work, Mind, Money, Faith, Family). Fill "steps" (4 to 6 short labels, 1-2 words each).
-12. "cause_effect_pairs" — NO DRAWING! Use for punchy Cause ↓ Effect chains (2 or 3 crisp pairs side-by-side). Fill "steps" with strings formatted as "Cause => Effect" (e.g. "Delay task => Stress grows", "Read daily => Mind sharpens").
-13. "myth_vs_fact" — NO DRAWING! Use to bust a misconception or contrast wrong vs right mindset. Fill "compareLeftTitle" (short Myth label), "compareLeftText", "compareRightTitle" (short Fact label), "compareRightText".
-14. "wrong_belief_cross" — Dramatic bold red "X" crossed over a wrong belief/habit/excuse! Use when rejecting a harmful thought or common trap. Fill "headlineText" (short wrong belief, 3-8 words) and optionally "searchQueries" for an illustration to cross out.
-15. "question_focus" — Clean minimal graph-paper spotlight question! Use for pivotal hook questions or turning points (one strong question, 4-10 words). Fill "headlineText" (the exact question) and "mainIdea" (the 1-2 KEY words inside the question to highlight in crimson!).
-16. "matrix_2x2" — NO DRAWING! 2x2 Quadrant Matrix (e.g. Eisenhower Urgent/Important). Fill "steps" with exactly 4 concise quadrant labels (top-left, top-right, bottom-left, bottom-right; 2-5 words each).
-17. "funnel_stages" — NO DRAWING! Tapered Funnel filtering wide input down to result. Fill "steps" (3 or 4 concise stages ordered TOP widest → BOTTOM narrowest, 2-4 words each).
-18. "stat_with_visual" — Giant KPI stat + real SVG illustration side-by-side! Fill "statValue", "headlineText" (short caption), AND "searchQueries" (concrete English scene words).
-19. "quote_with_book" — NO DRAWING! Editorial quote card with book/author attribution pill. Fill "headlineText" (quote, 6-16 words) and "mainIdea" (Book title or Author name).
-20. "scale_balance" — NO DRAWING! Visual two-pan Balance Scale comparing trade-offs or competing forces. Fill "compareLeftTitle" (Left force), "compareLeftText", "compareRightTitle" (Right force), "compareRightText".
-21. "venn_overlap" — NO DRAWING! Two overlapping Venn circles highlighting shared sweet spot. Fill "compareLeftTitle" (Circle A), "compareRightTitle" (Circle B), and "headlineText" (the shared center concept, 1-3 words).
-22. "visual_equation" — NO DRAWING! Bold visual formula [A] + [B] = [Result]. Fill "steps" with exactly 3 short terms (term1, term2, result; 1-4 words each).
-23. "bridge_gap" — NO DRAWING! Current State ledge → stepped Bridge planks → Goal ledge. Fill "compareLeftTitle" (Current State), "compareRightTitle" (Goal), and "steps" (2 or 3 bridge step labels, 1-3 words each).
-24. "domino_effect" — NO DRAWING! Chain of falling/tilting dominoes showing compounding or chain reaction. Fill "steps" (3 to 5 concise domino labels in trigger order, 1-3 words each).
-25. "crossroads_fork" — NO DRAWING! Forking decision road leading from a starting point to two different outcomes. Fill "mainIdea" (Start/Choice), "compareLeftTitle" (Path A), "compareLeftText" (Outcome A), "compareRightTitle" (Path B), "compareRightText" (Outcome B).
-26. "iceberg_hidden" — NO DRAWING! Iceberg waterline split: tiny visible tip above (success/result) vs huge hidden base below (daily habits/effort). Fill "compareLeftTitle" (Above tip), "compareLeftText" (short visible result), and "steps" (3-4 hidden factors below water, 1-3 words each).
-27. "battery_charge" — NO DRAWING! Visual battery meter filling up/down with percentage. Fill "statValue" (e.g. "25%", "80%", "100%"), "headlineText" (short label), and "steps" (2-3 energy drainers or chargers).
-28. "habit_tracker_grid" — NO DRAWING! 14-day mini habit streak calendar stamped with checkmarks. Fill "mainIdea" (Habit name) and "headlineText" (short motivation caption).
-29. "progress_stairs" — NO DRAWING! Ascending staircase rising toward a glowing goal flag. Fill "steps" (3 to 5 ascending stage labels, 1-3 words each) and "mainIdea" (Top goal).
-30. "traffic_light" — NO DRAWING! Red/Yellow/Green Traffic Light rules (Stop / Pause / Go). Fill "steps" with exactly 3 short actionable rules (Stop rule, Pause/Check rule, Go rule; 2-6 words each).
-31. "chat_bubble_dialogue" — NO DRAWING! Two alternating speech bubbles (Inner Doubt vs Wise Reframe / Mentor). Fill "compareLeftTitle" (Speaker 1), "compareLeftText" (Message 1), "compareRightTitle" (Speaker 2), "compareRightText" (Message 2).
-32. "radar_web" — NO DRAWING! Pentagonal skill/life radar chart (5 axes). Fill "steps" with exactly 5 short axis names (1-2 words each, e.g. Focus, Health, Wealth, Skills, Mindset).
-33. "hourglass_timer" — NO DRAWING! Classic Hourglass / Time-running-out metaphor for procrastination or deadlines. Fill "mainIdea" (Title), "statValue" (e.g. "24h" or "10 min"), and "headlineText" (short takeaway).
+=== 6-FAMILY TEMPLATE ROUTER (choose Family -> Exact Template) ===
 
-Creative Rules:
-- Never use the same layoutTemplate twice in a row. Aim for ~35-50% visual scenes ("hero_visual" or "visual_bullets") and ~50-65% structured diagrams/typography ("cycle_loop", "timeline_flow", "pyramid_levels", "process_steps", "split_compare", "big_stat", "typography_quote", "key_points") so the video feels professionally edited and never cluttered!
-- Never use the same sceneType twice in a row. sceneType must be one of: ${WB3_SCENE_TYPES.join(', ')}.
-- For "hero_visual", pick concrete subjects that genuinely EXPLAIN the idea, NEVER generic lightbulbs/puzzle pieces.
-- Keep narrationText exact from the cleaned script above (never include timestamps or [Visual Note: ...]) so voiceover stays synced.
-- Keep mainIdea concise (2 to 5 words). For "hero_visual", keep labels 1 to 3 words each. For text-only templates, write crisp, natural, punchy copy.
-- In searchQueries, provide 2 to 4 concrete English search phrases for "hero_visual" (for non-drawing templates, put [] or 1 optional keyword).`;
+FAMILY A — VISUAL (SVG Artwork — use for ~35-45% of scenes; MUST provide 2-4 concrete English "searchQueries"):
+- "hero_visual": Concrete action, person, object, or metaphor scene + 1-2 short labels.
+- "visual_bullets": Illustration SVG on one side + "steps" (2-3 crisp numbered takeaways, 2-6 words each).
+- "stat_with_visual": Giant KPI "statValue" + "headlineText" caption + real SVG illustration side-by-side.
+- "wrong_belief_cross": Reject a harmful habit/excuse with bold red "X" over "headlineText" (3-8 words) + optional "searchQueries".
+
+FAMILY B — COMPARE & DECISION (NO DRAWING — fill Left/Right pairs completely!):
+- "myth_vs_fact": Bust a misconception. Fill "compareLeftTitle" (Myth), "compareLeftText", "compareRightTitle" (Fact), "compareRightText".
+- "split_compare": Neutral Before/After, Old/New, Pro/Con. Fill "compareLeftTitle", "compareLeftText", "compareRightTitle", "compareRightText".
+- "scale_balance": Competing trade-offs or forces. Fill "compareLeftTitle", "compareLeftText", "compareRightTitle", "compareRightText".
+- "crossroads_fork": One choice leading to 2 outcomes. Fill "mainIdea" (Choice), "compareLeftTitle" (Path A), "compareLeftText" (Outcome A), "compareRightTitle" (Path B), "compareRightText" (Outcome B).
+- "chat_bubble_dialogue": Inner voice vs wise reframe / dialogue. Fill "compareLeftTitle" (Speaker 1), "compareLeftText", "compareRightTitle" (Speaker 2), "compareRightText".
+- "venn_overlap": Two overlapping concepts sharing a sweet spot. Fill "compareLeftTitle" (Circle A), "compareRightTitle" (Circle B), "headlineText" (Shared center, 1-3 words).
+
+FAMILY C — SEQUENCE & JOURNEY (NO DRAWING — chronological steps, loops, chains):
+- "process_steps": 2-4 sequential steps linked by arrows. Fill "steps" (2-4 phrases, 2-5 words each).
+- "cycle_loop": Repeating habit/feedback loop. Fill "steps" (3-4 stage names, 1-4 words each).
+- "timeline_flow": Evolution or milestones over time. Fill "steps" (3-4 milestones in order, 2-5 words each).
+- "progress_stairs": Ascending growth toward a goal. Fill "steps" (3-5 ascending labels, 1-3 words each) + "mainIdea" (Top goal).
+- "bridge_gap": From current state to goal via steps. Fill "compareLeftTitle" (Now), "compareRightTitle" (Goal), "steps" (2-3 bridge steps, 1-3 words each).
+- "domino_effect": Chain reaction / compounding triggers. Fill "steps" (3-5 domino labels in order, 1-3 words each).
+
+FAMILY D — STRUCTURE & SYSTEMS (NO DRAWING — strict step counts!):
+- "pyramid_levels": Hierarchy/foundation. Fill "steps" (EXACTLY 3 levels: bottom foundation -> middle -> top peak).
+- "matrix_2x2": 2x2 quadrants (e.g. Eisenhower). Fill "steps" (EXACTLY 4 labels: top-left, top-right, bottom-left, bottom-right).
+- "funnel_stages": Filtering wide input to result. Fill "steps" (3-4 stages: top widest -> bottom narrowest).
+- "wheel_segments": Balanced life wheel / pillars. Fill "steps" (4-6 short labels, 1-2 words each).
+- "radar_web": 5-axis skill/life radar chart. Fill "steps" (EXACTLY 5 short axis names, 1-2 words each).
+- "cause_effect_pairs": Punchy Cause -> Effect pairs. Fill "steps" (2-3 strings STRICTLY formatted as "Cause => Effect").
+- "visual_equation": Formula [A] + [B] = [Result]. Fill "steps" (EXACTLY 3 terms: A, B, Result).
+- "iceberg_hidden": Visible tip vs hidden base. Fill "compareLeftTitle" (Above tip), "compareLeftText" (short visible result), "steps" (3-4 hidden factors below water).
+- "traffic_light": Stop / Pause / Go rules. Fill "steps" (EXACTLY 3 short rules: Stop, Pause, Go).
+
+FAMILY E — METRICS, ENERGY & TIME (NO DRAWING):
+- "big_stat": Standalone standout number/percentage/timeframe. Fill "statValue" (e.g. "1%", "37x", "21 Days") + "headlineText".
+- "battery_charge": Energy/focus meter. Fill "statValue" (e.g. "25%", "85%"), "headlineText", "steps" (2-3 drainers/chargers).
+- "habit_tracker_grid": 14-day habit streak calendar. Fill "mainIdea" (Habit name) + "headlineText".
+- "hourglass_timer": Time pressure/deadline metaphor. Fill "mainIdea" (Title), "statValue" (e.g. "24h"), "headlineText".
+
+FAMILY F — EDITORIAL & SPOTLIGHT (NO DRAWING):
+- "typography_quote": Punchy statement, rule, or hook. Fill "headlineText" (6-14 impactful words).
+- "quote_with_book": Book/author quote card. Fill "headlineText" (6-16 words) + "mainIdea" (Book title or Author).
+- "question_focus": Crucial turning-point question (MUST contain "?" or "؟"). Fill "headlineText" (the question) + "mainIdea" (1-2 key words to highlight).
+- "key_points": Clean recap/principle list. Fill "steps" (2-4 concise takeaways, 3-7 words each).
+
+=== STRICT CREATIVE & FIELD RULES ===
+- Balance across the whole script: ~35-45% FAMILY A (Visual SVG) and ~55-65% FAMILIES B-F (Diagrams, Comparisons, Metrics, Editorial).
+- NEVER repeat the same layoutTemplate twice in a row. Avoid repeating the same FAMILY twice in a row whenever possible.
+- Distinguish similar templates carefully:
+  * Misconception debunking -> "myth_vs_fact" (NOT "split_compare")
+  * Weighing pros/cons or tension -> "scale_balance" (NOT "split_compare")
+  * Two future choices -> "crossroads_fork"
+  * Repeating loop -> "cycle_loop" (NOT "process_steps")
+  * Exact 3-layer priority -> "pyramid_levels"
+  * Must-include "=>" -> "cause_effect_pairs"
+  * Must-include 5 axes -> "radar_web" (only when 5 dimensions genuinely fit!)
+  * Must-include "?" -> "question_focus"
+- Keep narrationText EXACT from the cleaned script above (never include timestamps or [Visual Note: ...]).
+- Keep mainIdea concise (2-5 words). For non-drawing templates (Families B-F), set searchQueries to [].
+`;
 
       const chunkRes = await this.callGemini(apiKey, model, segPrompt, segSchema, 0.25, 16384);
       if (chunkRes?.genre && cIdx === 0) detectedGenre = chunkRes.genre;
@@ -963,7 +1170,14 @@ Creative Rules:
       }
     }
 
-    const segData = { genre: detectedGenre, scenes: allSegScenes };
+    // Run AI Director Guard & Auto-Repair on every scene before SVG matching / rendering
+    const validatedScenes = [];
+    for (let vi = 0; vi < allSegScenes.length; vi++) {
+      const pLayout = validatedScenes.length ? validatedScenes[validatedScenes.length - 1].layoutTemplate : '';
+      const pFamily = pLayout ? (WB3_TEMPLATE_FAMILY[pLayout] || '') : '';
+      validatedScenes.push(WB3_validateAndRepairScene(allSegScenes[vi], pLayout, pFamily));
+    }
+    const segData = { genre: detectedGenre, scenes: validatedScenes };
     if (!segData.scenes.length) {
       throw new Error('لم يتمكن الذكاء الاصطناعي من تقسيم النص إلى مشاهد.');
     }
@@ -4205,7 +4419,7 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
               aiCompareLeftText: as.compareLeftText || '',
               aiCompareRightTitle: as.compareRightTitle || '',
               aiCompareRightText: as.compareRightText || '',
-              aiSteps: Array.isArray(as.steps) ? as.steps.filter(Boolean).slice(0, 4) : [],
+              aiSteps: Array.isArray(as.steps) ? as.steps.filter(Boolean).slice(0, 6) : [],
               aiMainIdea: as.mainIdea,
               narrationBeat: as.viewerMessage,
               visualPrompt: as.visualComposition,
