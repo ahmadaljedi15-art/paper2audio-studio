@@ -1207,7 +1207,7 @@ FAMILY F — EDITORIAL & SPOTLIGHT (NO DRAWING):
           continue;
         }
         if (onProgress) onProgress(`مطابقة رسمة المشهد ${i + 1} من ${segData.scenes.length} من مكتبة SVG...`);
-        const q = [...(s.searchQueries || []), s.visualComposition || '', s.mainIdea || ''].join(' ');
+        const q = [...(s.searchQueries || []).slice(0, 4), s.mainIdea || ''].join(' ');
         const scoredMatches = GitHubSceneRepo.searchWithScores(q, 10);
         const matches = scoredMatches.map(m => m.item);
         const chosenObj = scoredMatches.find(m => !usedPaths.has(m.item.p)) || scoredMatches[0];
@@ -1582,10 +1582,12 @@ const ArtDirectorV3 = {
         });
       } else if (aiLayout === 'split_compare') {
         const lTitle = String(scene.aiCompareLeftTitle || 'Before').trim().slice(0, 32);
-        const _spSents = String(scene.text || '').split(/(?<=[.!?؟])\s+/).map(s => s.trim()).filter(Boolean);
-        const lText = WB3_TextEngine.clean(scene.aiCompareLeftText || scene.aiSteps?.[0] || scene.bullets?.[0] || _spSents[0] || scene.aiMainIdea || '').slice(0, 110);
+        const _spSents = String(scene.text || '').split(/(?<=[.!?؟])\s+/).map(s => s.trim()).filter(s => s.length > 4);
+        const _spMainLow = String(scene.aiMainIdea || '').toLowerCase().trim();
+        const _spSafeB = (b) => b && String(b).toLowerCase().trim() !== _spMainLow ? b : '';
+        const lText = WB3_TextEngine.clean(scene.aiCompareLeftText || scene.aiSteps?.[0] || _spSents[0] || _spSafeB(scene.bullets?.[1]) || '').slice(0, 110);
         const rTitle = WB3_TextEngine.clean(scene.aiCompareRightTitle || 'After').slice(0, 32);
-        const rText = WB3_TextEngine.clean(scene.aiCompareRightText || scene.aiSteps?.[1] || scene.bullets?.[1] || _spSents[1] || scene.aiHeadlineText || '').slice(0, 110);
+        const rText = WB3_TextEngine.clean(scene.aiCompareRightText || scene.aiSteps?.[1] || _spSents[1] || _spSafeB(scene.bullets?.[2]) || scene.aiHeadlineText || '').slice(0, 110);
         const cardW = W * 0.39;
         const cardH = H * 0.52;
         const cardY = H * 0.27;
@@ -1921,11 +1923,13 @@ const ArtDirectorV3 = {
           });
         });
       } else if (aiLayout === 'myth_vs_fact') {
-        const _sents = String(scene.text || '').split(/(?<=[.!?؟])\s+/).map(s => s.trim()).filter(Boolean);
+        const _sents = String(scene.text || '').split(/(?<=[.!?؟])\s+/).map(s => s.trim()).filter(s => s.length > 4);
+        const _mfMainLow = String(scene.aiMainIdea || '').toLowerCase().trim();
+        const _mfSafeB = (b) => b && String(b).toLowerCase().trim() !== _mfMainLow ? b : '';
         const lTitle = WB3_TextEngine.clean(scene.aiCompareLeftTitle || 'Myth').slice(0, 26);
         const rTitle = WB3_TextEngine.clean(scene.aiCompareRightTitle || 'Fact').slice(0, 26);
-        const lText = WB3_TextEngine.clean(scene.aiCompareLeftText || scene.aiSteps?.[0] || scene.bullets?.[0] || _sents[0] || scene.aiHeadlineText || scene.aiMainIdea || 'Common misconception').slice(0, 108);
-        const rText = WB3_TextEngine.clean(scene.aiCompareRightText || scene.aiSteps?.[1] || scene.bullets?.[1] || _sents[1] || scene.aiMainIdea || 'Evidence-based reality').slice(0, 108);
+        const lText = WB3_TextEngine.clean(scene.aiCompareLeftText || scene.aiSteps?.[0] || _sents[0] || _mfSafeB(scene.bullets?.[1]) || scene.aiHeadlineText || 'Common misconception').slice(0, 108);
+        const rText = WB3_TextEngine.clean(scene.aiCompareRightText || scene.aiSteps?.[1] || _sents[1] || _mfSafeB(scene.bullets?.[2]) || 'Evidence-based reality').slice(0, 108);
         const cardW = W * 0.40;
         const cardH = H * 0.54;
         const cardY = H * 0.26;
@@ -2851,17 +2855,24 @@ const GitHubSceneRepo = {
       .filter(w => w.length >= 3 && !stop.has(w));
     if (!tokens.length) return this.items.slice(0, limit).map(item => ({ item, score: 0 }));
 
+    const _badTechWords = ['error', '404', '500', '403', 'bug', 'debug', 'crash', 'wireframe', 'maintenance', 'server-down', 'empty-state', 'glitch'];
+    const _userAskedTech = _badTechWords.some(bw => rawQ.includes(bw));
     const scored = [];
     for (let i = 0; i < this.items.length; i++) {
       const it = this.items[i];
       const hay = (it.t || it.p || '').toLowerCase();
+      const hayWords = new Set(hay.replace(/[^a-z0-9\u0600-\u06FF\s]/g, ' ').split(/\s+/).filter(Boolean));
       let score = 0;
       for (let k = 0; k < tokens.length; k++) {
         const tok = tokens[k];
-        if (hay.includes(tok)) {
-          score += (k === 0 ? 3 : 2);
-          if (hay.split(' ').includes(tok)) score += 1.5;
+        if (hayWords.has(tok)) {
+          score += (k === 0 ? 4.5 : 3.2);
+        } else if (tok.length >= 4 && hay.includes(tok)) {
+          score += (k === 0 ? 1.8 : 1.0);
         }
+      }
+      if (!_userAskedTech && _badTechWords.some(bw => hay.includes(bw))) {
+        score -= 4.5;
       }
       if (score > 0) scored.push({ item: it, score });
     }
@@ -3658,23 +3669,28 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
     } else if (elItem.kind === 'iceberg_viz') {
       const alpha = isPreview ? 1 : wbClamp(p / 0.35);
       const cx = elItem.x + elItem.w / 2;
-      const waterY = elItem.y + elItem.h * 0.36;
+      const waterY = elItem.y + elItem.h * 0.40;
       ctx.save(); ctx.globalAlpha = alpha;
       // Sky tint & deep ocean below
       ctx.fillStyle = 'rgba(224, 242, 254, 0.55)'; ctx.beginPath(); ctx.roundRect(elItem.x, elItem.y, elItem.w, waterY - elItem.y, [20,20,0,0]); ctx.fill();
       ctx.fillStyle = 'rgba(12, 74, 110, 0.14)'; ctx.beginPath(); ctx.roundRect(elItem.x, waterY, elItem.w, elItem.y + elItem.h - waterY, [0,0,20,20]); ctx.fill();
       // Iceberg peak above
       ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#0369A1'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(cx, elItem.y + 30); ctx.lineTo(cx + 120, waterY); ctx.lineTo(cx - 120, waterY); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, elItem.y + 20); ctx.lineTo(cx + 150, waterY); ctx.lineTo(cx - 150, waterY); ctx.closePath(); ctx.fill(); ctx.stroke();
       // Huge base below
       ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.strokeStyle = '#0C4A6E';
-      ctx.beginPath(); ctx.moveTo(cx - 120, waterY); ctx.lineTo(cx + 120, waterY); ctx.lineTo(cx + 250, elItem.y + elItem.h - 28); ctx.lineTo(cx - 250, elItem.y + elItem.h - 28); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - 150, waterY); ctx.lineTo(cx + 150, waterY); ctx.lineTo(cx + 265, elItem.y + elItem.h - 24); ctx.lineTo(cx - 265, elItem.y + elItem.h - 24); ctx.closePath(); ctx.fill(); ctx.stroke();
       // Waterline
       ctx.strokeStyle = '#0284C7'; ctx.lineWidth = 4; ctx.setLineDash([12, 8]);
       ctx.beginPath(); ctx.moveTo(elItem.x, waterY); ctx.lineTo(elItem.x + elItem.w, waterY); ctx.stroke(); ctx.setLineDash([]);
-      // Tip label
-      ctx.font = '800 26px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, elItem.tipTitle, 'center');
-      ctx.fillStyle = '#0C4A6E'; ctx.textBaseline = 'middle'; ctx.fillText(elItem.tipTitle, cx, waterY - 46, 300);
+      // Tip label (cleanly above waterline with white pill backdrop — zero overlap!)
+      ctx.font = '800 24px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, elItem.tipTitle, 'center');
+      const _tipTw = Math.min(340, Math.max(120, ctx.measureText(elItem.tipTitle).width + 32));
+      const _tipY = Math.max(elItem.y + 48, waterY - 62);
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.beginPath(); ctx.roundRect(cx - _tipTw / 2, _tipY - 22, _tipTw, 44, 999); ctx.fill();
+      ctx.strokeStyle = 'rgba(2,132,199,0.28)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#0C4A6E'; ctx.textBaseline = 'middle'; ctx.fillText(elItem.tipTitle, cx, _tipY, 310);
       // Hidden base labels
       const hList = elItem.hidden || [];
       hList.forEach((hl, k) => {
@@ -3691,7 +3707,7 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
       ctx.save(); ctx.globalAlpha = alpha;
       // Label above
       ctx.font = '800 32px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, elItem.label, 'center');
-      ctx.fillStyle = textInk; ctx.textBaseline = 'middle'; ctx.fillText(elItem.label, elItem.x + elItem.w / 2, elItem.y + 26);
+      ctx.fillStyle = textInk; ctx.textBaseline = 'middle'; ctx.fillText(elItem.label, elItem.x + elItem.w / 2, elItem.y + 26, elItem.w - 40);
       // Outer shell + terminal cap
       ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 6;
       ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 24); ctx.fill(); ctx.stroke();
@@ -3720,7 +3736,7 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
       const stamped = isPreview ? 14 : Math.floor(14 * wbClamp(p / 0.92));
       ctx.save(); ctx.globalAlpha = alpha;
       ctx.font = '800 32px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, elItem.title, 'center');
-      ctx.fillStyle = textInk; ctx.textBaseline = 'middle'; ctx.fillText(elItem.title, elItem.x + elItem.w / 2, elItem.y + 30);
+      ctx.fillStyle = textInk; ctx.textBaseline = 'middle'; ctx.fillText(elItem.title, elItem.x + elItem.w / 2, elItem.y + 30, elItem.w - 40);
       for (let i = 0; i < 14; i++) {
         const c = i % cols, r = Math.floor(i / cols);
         const cx = gx + c * (cell + gap), cy = gy + r * (cell + gap);
@@ -3737,7 +3753,7 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
         }
       }
       ctx.font = '700 24px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, elItem.caption, 'center');
-      ctx.fillStyle = '#059669'; ctx.fillText(elItem.caption, elItem.x + elItem.w / 2, gy + rows * (cell + gap) + 34);
+      ctx.fillStyle = '#059669'; ctx.fillText(elItem.caption, elItem.x + elItem.w / 2, gy + rows * (cell + gap) + 34, elItem.w - 40);
       ctx.restore();
     } else if (elItem.kind === 'stairs_viz') {
       const steps = elItem.steps || [];
@@ -3765,7 +3781,7 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
           ctx.fillStyle = '#F59E0B';
           ctx.beginPath(); ctx.moveTo(fx, fy - 52); ctx.lineTo(fx + 54, fy - 36); ctx.lineTo(fx, fy - 20); ctx.closePath(); ctx.fill();
           ctx.font = '800 22px "Cairo", "Inter", sans-serif'; WB3_TextEngine.applyDirection(ctx, elItem.goal, 'center');
-          ctx.fillStyle = '#0F172A'; ctx.fillText(elItem.goal, fx + 40, fy - 70);
+          ctx.fillStyle = '#0F172A'; ctx.fillText(elItem.goal, fx + 40, fy - 70, 220);
         }
       });
       ctx.restore();
@@ -4165,17 +4181,22 @@ function WB3_renderScenePlan(ctx, scene, t, opts = {}) {
     const rows = count <= 2 ? 1 : 2;
     const col = order % cols;
     const row = Math.floor(order / cols);
-    const padX = 24, topY = 112, botY = 20;
+    const padX = 14, topY = 92, botY = 10;
     const cellW = (W - padX * 2) / cols;
     const cellH = (H - topY - botY) / rows;
-    const scale = Math.min((cellW - 14) / W, (cellH - 12) / H);
-    return { x: padX + col * cellW, y: topY + row * cellH, w: cellW, h: cellH, scale };
+    const scale = Math.min((cellW - 4) / W, (cellH - 4) / H);
+    // Center the lone 3rd scene horizontally on row 2 instead of leaving an empty corner
+    const x = (count === 3 && order === 2)
+      ? padX + (W - padX * 2 - cellW) / 2
+      : padX + col * cellW;
+    return { x, y: topY + row * cellH, w: cellW, h: cellH, scale };
   };
 
   ctx.save();
   ctx.scale(S, S);
 
   let liveTip = null;
+  let _activeCamZoom = 1;
   if (unified) {
     const zCur = zoneFor(scene.order, board.scenes.length);
     let camZoom = 1;
@@ -4187,6 +4208,7 @@ function WB3_renderScenePlan(ctx, scene, t, opts = {}) {
       const env = Math.min(zoomIn, zoomOut);
       const targetZoom = Math.min(1.65, 0.90 / Math.max(0.35, zCur.scale));
       camZoom = 1 + (targetZoom - 1) * env;
+      _activeCamZoom = camZoom;
       fx = Math.max(W * 0.24, Math.min(W * 0.76, zCur.x + zCur.w / 2));
       fy = Math.max(H * 0.26, Math.min(H * 0.76, zCur.y + zCur.h / 2));
     }
@@ -4214,16 +4236,20 @@ function WB3_renderScenePlan(ctx, scene, t, opts = {}) {
       WB3_drawPlanElements(ctx, prevSc.v3Plan, prevSc, 1, W, H, ink, textInk, prevSc.accent || accent, thS, true);
       ctx.restore();
 
-      // Subtle quadrant separator / arrow along the border (never crossing text)
-      const zNext = zoneFor(k + 1, board.scenes.length);
-      const sameRow = Math.abs(z.y - zNext.y) < 20;
-      const sx = sameRow ? (z.x + z.w - 10) : (z.x + z.w * 0.5);
-      const sy = sameRow ? (z.y + z.h * 0.5) : (z.y + z.h - 8);
-      const ex = sameRow ? (zNext.x + 10) : (zNext.x + zNext.w * 0.5);
-      const ey = sameRow ? (zNext.y + zNext.h * 0.5) : (zNext.y + 8);
+      // Clean hairline gap dividers only — zero diagonal lines or orphan '--' stubs!
+    }
+
+    // Draw subtle hairline dividers strictly between occupied quadrants
+    if (board.scenes.length > 1) {
       ctx.save();
-      ctx.strokeStyle = accent; ctx.lineWidth = 2.4; ctx.setLineDash([6, 5]); ctx.globalAlpha = 0.65;
-      WB3_strokePolyWithAngle(ctx, [{ x: sx, y: sy }, { x: ex, y: ey }], k === scene.order - 1 ? wbClamp(t / 0.14) : 1, { sketch: false });
+      ctx.strokeStyle = (thS.dark || isCine) ? 'rgba(248,250,252,0.16)' : 'rgba(15,23,42,0.12)';
+      ctx.lineWidth = 1.5;
+      const midX = W / 2;
+      const topRowH = board.scenes.length <= 2 ? (H - 12) : (92 + (H - 102) / 2);
+      ctx.beginPath(); ctx.moveTo(midX, 108); ctx.lineTo(midX, topRowH - 8); ctx.stroke();
+      if (board.scenes.length > 2) {
+        ctx.beginPath(); ctx.moveTo(32, topRowH); ctx.lineTo(W - 32, topRowH); ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -4246,9 +4272,11 @@ function WB3_renderScenePlan(ctx, scene, t, opts = {}) {
     liveTip = WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, thS, false);
   }
 
-  // Always draw board title cleanly in screen space (never clipped!)
+  // Dynamic header: show active scene's concise title when zoomed in, shared board title when zoomed out
   if (board && board.title && (unified || scene.order === 0)) {
-    drawBoardTitle(ctx, board, unified && scene.order > 0 ? 1 : wbClamp(t / 0.18));
+    const _useSceneTitle = unified && _activeCamZoom > 1.12 && scene.aiMainIdea && String(scene.aiMainIdea).trim().length > 2;
+    const _hdrBoard = _useSceneTitle ? { ...board, title: String(scene.aiMainIdea).trim().slice(0, 42) } : board;
+    drawBoardTitle(ctx, _hdrBoard, unified && scene.order > 0 ? 1 : wbClamp(t / 0.18));
   }
 
   ctx.restore();
