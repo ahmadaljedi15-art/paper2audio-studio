@@ -83,6 +83,34 @@ function WB3_elementToPathD(node) {
   return '';
 }
 
+function WB3_drawWobbleLine(ctx, x1, y1, x2, y2, p) {
+  const prog = Math.max(0, Math.min(1, Number(p) || 1));
+  const mx = x1 + (x2 - x1) * 0.5;
+  const my = y1 + (y2 - y1) * 0.5;
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const nx = -(y2 - y1) / len;
+  const ny = (x2 - x1) / len;
+  const amp = Math.min(6, Math.max(2, len * 0.014));
+  const ex = x1 + (x2 - x1) * prog;
+  const ey = y1 + (y2 - y1) * prog;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.quadraticCurveTo(x1 + (mx - x1) * prog + nx * amp, y1 + (my - y1) * prog + ny * amp, ex, ey);
+  ctx.stroke();
+}
+
+function WB3_drawHighlighterSweep(ctx, x, y, w, h, color, p) {
+  const prog = Math.max(0, Math.min(1, Number(p) || 0));
+  if (prog <= 0 || w <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = 0.24;
+  ctx.fillStyle = color || '#F59E0B';
+  ctx.beginPath();
+  ctx.roundRect(x, y, Math.max(8, w * prog), h, Math.min(10, h * 0.45));
+  ctx.fill();
+  ctx.restore();
+}
+
 function WB3_easeInOut(t) {
   const x = Math.max(0, Math.min(1, Number(t) || 0));
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
@@ -2029,7 +2057,7 @@ const ArtDirectorV3 = {
           kind: 'highlight_question',
           text: q,
           highlight: hi,
-          gridBg: true,
+          gridBg: false,
           x: W * 0.08, y: H * 0.22, w: W * 0.84, h: H * 0.56,
           start: 0.05, end: 0.82, color: '#E11D48'
         });
@@ -3462,12 +3490,18 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
       const qTxt = WB3_TextEngine.clean(elItem.text || '');
       const hiWord = WB3_TextEngine.clean(elItem.highlight || '');
       const ar = WB3_TextEngine.isArabic(qTxt);
-      ctx.font = elItem.gridBg ? '800 54px "Cairo", "Inter", sans-serif' : '800 42px "Cairo", "Inter", sans-serif';
+      ctx.font = '800 54px "Cairo", "Patrick Hand", "Inter", sans-serif';
       WB3_TextEngine.applyDirection(ctx, qTxt, 'center');
       ctx.textBaseline = 'middle';
       const lines = WB3_TextEngine.wrap(ctx, qTxt, elItem.w - 64, ctx.font, 3);
-      const lh = elItem.gridBg ? 74 : 56;
+      const lh = 72;
       const startY = elItem.y + elItem.h / 2 - ((lines.length - 1) * lh) / 2;
+      // v17: Soft kinetic highlighter sweep behind focal question line
+      if (lines.length && p > 0.32) {
+        const _hlP = isPreview ? 1 : wbClamp((p - 0.32) / 0.45);
+        const _hlW = Math.min(elItem.w - 80, ctx.measureText(lines[0]).width + 36);
+        WB3_drawHighlighterSweep(ctx, elItem.x + elItem.w / 2 - _hlW / 2, startY - 28, _hlW, 56, itemColor || '#F59E0B', _hlP);
+      }
       lines.forEach((ln, li) => {
         const y = startY + li * lh;
         if (hiWord && ln.toLowerCase().includes(hiWord.toLowerCase())) {
@@ -4193,9 +4227,17 @@ function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, t
       ctx.restore();
     } else if (elItem.kind === 'connector' || elItem.kind === 'divider') {
       ctx.save();
-      ctx.strokeStyle = itemColor; ctx.lineWidth = elItem.kind === 'divider' ? 2.5 : 2.6;
-      if (elItem.kind === 'divider') ctx.setLineDash([10, 8]);
-      setTip(WB3_strokePolyWithAngle(ctx, [{ x: elItem.x, y: elItem.y }, { x: elItem.x2, y: elItem.y2 }], p));
+      if (elItem.kind === 'divider') {
+        ctx.strokeStyle = itemColor;
+        ctx.globalAlpha = 0.26;
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        WB3_drawWobbleLine(ctx, elItem.x, elItem.y, elItem.x2, elItem.y2, p);
+      } else {
+        ctx.strokeStyle = itemColor;
+        ctx.lineWidth = 2.6;
+        setTip(WB3_strokePolyWithAngle(ctx, [{ x: elItem.x, y: elItem.y }, { x: elItem.x2, y: elItem.y2 }], p));
+      }
       ctx.restore();
     }
   });
@@ -4224,7 +4266,7 @@ function WB3_renderScenePlan(ctx, scene, t, opts = {}) {
   }
   drawWhiteboardBackground(ctx, W, H, board);
 
-  const unified = state.wbUnifiedBoard !== false && board && Array.isArray(board.scenes) && board.scenes.length > 1;
+  const unified = state.wbUnifiedBoard === true && board && Array.isArray(board.scenes) && board.scenes.length > 1;
   // True Multi-Scene Board Accumulation (2x2 or 1x2 quadrants on ONE board)
   // Camera zooms into the active quadrant while drawing, then pulls back to show the full board!
   const zoneFor = (order, count) => {
@@ -4290,19 +4332,7 @@ function WB3_renderScenePlan(ctx, scene, t, opts = {}) {
       // Clean hairline gap dividers only — zero diagonal lines or orphan '--' stubs!
     }
 
-    // Draw subtle hairline dividers strictly between occupied quadrants
-    if (board.scenes.length > 1) {
-      ctx.save();
-      ctx.strokeStyle = (thS.dark || isCine) ? 'rgba(248,250,252,0.16)' : 'rgba(15,23,42,0.12)';
-      ctx.lineWidth = 1.5;
-      const midX = W / 2;
-      const topRowH = board.scenes.length <= 2 ? (H - 12) : (92 + (H - 102) / 2);
-      ctx.beginPath(); ctx.moveTo(midX, 108); ctx.lineTo(midX, topRowH - 8); ctx.stroke();
-      if (board.scenes.length > 2) {
-        ctx.beginPath(); ctx.moveTo(32, topRowH); ctx.lineTo(W - 32, topRowH); ctx.stroke();
-      }
-      ctx.restore();
-    }
+    // v17: Zero mechanical divider lines between board zones — pure clean breathing whitespace!
 
     ctx.save();
     ctx.translate(zCur.x + (zCur.w - W * zCur.scale) / 2, zCur.y + (zCur.h - H * zCur.scale) / 2);
@@ -4657,7 +4687,7 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
 
             const unifiedLab = document.createElement('label');
             unifiedLab.className = el.wbOptHand.closest('label').className;
-            unifiedLab.innerHTML = '<input id="wb-unified-toggle" type="checkbox" checked class="w-3.5 h-3.5 accent-[#C26D2D]" /><span>لوحة مترابطة + كاميرا</span>';
+            unifiedLab.innerHTML = '<input id="wb-unified-toggle" type="checkbox" class="w-3.5 h-3.5 accent-[#C26D2D]" /><span>لوحة مجمّعة (اختياري)</span>';
             unifiedLab.querySelector('input').addEventListener('change', (e) => {
               state.wbUnifiedBoard = e.target.checked;
               if (state.wbScenes[state.wbCurrentSceneIdx]) previewSceneInstant(state.wbCurrentSceneIdx);

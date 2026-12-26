@@ -878,10 +878,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
           if (state.wbFreeform !== false && vStyle !== 'cinematic' && !state.wbReferenceLook) {
             bctx.fillStyle = '#FFFFFF';
             bctx.fillRect(0, 0, w, h);
-          } else if (!state.wbReferenceLook) {
-            bctx.strokeStyle = vStyle === 'cinematic' ? 'rgba(245,158,11,0.35)' : th.border;
-            bctx.lineWidth = 6; bctx.strokeRect(12, 12, w - 24, h - 24);
-          }
+          } /* v17: Edge-to-Edge Full Bleed canvas — outer border strokeRect removed for organic look */
           WB.bgCacheKey = themeKey;
         }
         ctx.save();
