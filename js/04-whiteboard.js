@@ -139,7 +139,7 @@
           try {
             const arr2 = await wbUnpack('wb-doodle-pack');
             arr2.forEach(([name, tags, fills, lines]) => icons.push({ key: 'd:' + name, name, kind: 'd', tags: tags.toLowerCase().split(' '), fills, lines, ds: lines.map((l) => l[0]) }));
-          } catch (e) {}
+          } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
           WB.ICONS = icons;
           WB.TOK = icons.map((ic) => ({
             n: new Set(ic.name.split('-').map(wbStem)),
@@ -214,7 +214,7 @@
           p.setAttribute('d', d);
           svg.appendChild(p);
           let len = 0;
-          try { len = p.getTotalLength(); } catch (e) {}
+          try { len = p.getTotalLength(); } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
           if (!(len > 0.05)) return;
           const a = p.getPointAtLength(0), b = p.getPointAtLength(len);
           const steps = Math.min(44, Math.max(10, Math.ceil(len * (isD ? 0.6 : 1.5))));
@@ -384,7 +384,6 @@
         }
       };
 
-      function analyzeText(text) { return StoryboardEngine.analyzeSceneText(text); }
 
       function splitLongSentence(s) {
         const words = s.split(/\s+/);
@@ -689,7 +688,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
         });
         if (!response.ok) {
           let msg = `Gemini API error (${response.status})`;
-          try { const d = await response.json(); msg = d.error?.message || msg; } catch (e) {}
+          try { const d = await response.json(); msg = d.error?.message || msg; } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
           throw new Error(msg);
         }
         return extractGeminiJson(await response.json());
@@ -1583,7 +1582,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
           sr.connect(f); f.connect(g); g.connect(t.d); sr.start();
           this.ctx = c; this.src = sr; this.filt = f; this.gain = g; return true;
         },
-        reset() { try { this.src && this.src.stop(); } catch (e) {} this.src = this.gain = this.filt = this.ctx = null; this.last = null; if (this._seenCues) this._seenCues.clear(); },
+        reset() { try { this.src && this.src.stop(); } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); } this.src = this.gain = this.filt = this.ctx = null; this.last = null; if (this._seenCues) this._seenCues.clear(); },
         pen(tip) {
           if (!tip) { if (this.gain && this.ctx) this.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04); this.last = null; return; }
           if (!this.ensure()) return;
@@ -1624,7 +1623,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
             g.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
             osc.connect(g); g.connect(t.d);
             osc.start(now); osc.stop(now + 0.085);
-          } catch (e) {}
+          } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
         },
         chime(cueKey) {
           if (state.wbSfx === false) return;
@@ -1644,7 +1643,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
               osc.connect(g); g.connect(t.d);
               osc.start(now + idx * 0.045); osc.stop(now + idx * 0.045 + 0.46);
             });
-          } catch (e) {}
+          } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
         },
         bgmGain: null, bgmTimer: null, bgmCtx: null,
         TRACKS: {
@@ -1716,8 +1715,8 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
         },
         stopBgm() {
           if (this.bgmTimer) { clearInterval(this.bgmTimer); this.bgmTimer = null; }
-          if (this.customBgmSrc) { try { this.customBgmSrc.stop(); } catch (e) {} this.customBgmSrc = null; }
-          if (this.bgmGain) { try { this.bgmGain.disconnect(); } catch (e) {} this.bgmGain = null; this.bgmCtx = null; }
+          if (this.customBgmSrc) { try { this.customBgmSrc.stop(); } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); } this.customBgmSrc = null; }
+          if (this.bgmGain) { try { this.bgmGain.disconnect(); } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); } this.bgmGain = null; this.bgmCtx = null; }
         }
       };
 
@@ -1793,7 +1792,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
         ctx.restore();
         if (state.wbShowSubs) { ctx.save(); ctx.scale(S, S); drawSubtitleBar(ctx, scene, t); ctx.restore(); }
         const live = opts.hand && t < 0.985 ? tip : null;
-        if (opts.hand && (board.visualStyle === 'whiteboard' || state.wbReferenceLook)) drawHandNear(ctx, live);
+        if (opts.hand && (board.visualStyle === 'whiteboard' || state.wbReferenceLook)) ((window.P2A_HOOKS && window.P2A_HOOKS.drawHand) || drawHandNear)(ctx, live);
         SFX.pen(live);
       }
 
@@ -2150,9 +2149,9 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
         };
 
         const cleanupResources = async () => {
-          try { if (keepOsc) keepOsc.stop(); } catch (e) {}
-          try { if (tabStream) tabStream.getTracks().forEach((tr) => tr.stop()); } catch (e) {}
-          try { if (activeAudioCtx && activeAudioCtx.state !== 'closed') await activeAudioCtx.close(); } catch (e) {}
+          try { if (keepOsc) keepOsc.stop(); } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
+          try { if (tabStream) tabStream.getTracks().forEach((tr) => tr.stop()); } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
+          try { if (activeAudioCtx && activeAudioCtx.state !== 'closed') await activeAudioCtx.close(); } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
           WB.sfxCtx = null; WB.sfxDest = null; SFX.stopBgm(); SFX.reset();
           WB.boards.forEach((b) => { b._cache = null; b._cacheKey = null; });
           restoreRes();
@@ -2165,7 +2164,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
         const fail = async (msg) => {
           if (exportFinished) return;
           exportFinished = true;
-          try { if (activeRecorder && activeRecorder.state === 'recording') activeRecorder.stop(); } catch (e) {}
+          try { if (activeRecorder && activeRecorder.state === 'recording') activeRecorder.stop(); } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
           await cleanupResources();
           if (msg) showToast(msg, 'warning');
         };
@@ -2241,8 +2240,8 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
               finishVideoExport(chunks, audioLabel);
               res();
             };
-            try { if (activeRecorder.state === 'recording') activeRecorder.requestData(); } catch (e) {}
-            try { activeRecorder.stop(); } catch (e) {}
+            try { if (activeRecorder.state === 'recording') activeRecorder.requestData(); } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
+            try { activeRecorder.stop(); } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
           });
 
           // Imported narration track: preserve the original recording and time every scene against it.
@@ -2301,7 +2300,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
               audioBuf.getChannelData(0).set(b.data);
               const srcNode = activeAudioCtx.createBufferSource();
               srcNode.buffer = audioBuf; srcNode.connect(dest);
-              try { srcNode.connect(activeAudioCtx.destination); } catch (e) {}
+              try { srcNode.connect(activeAudioCtx.destination); } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
               const startAt = cursor;
               srcNode.start(startAt);
               cursor += audioBuf.duration + PAUSE;
@@ -2372,7 +2371,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
           a.href = url; a.download = filename; a.style.display = 'none';
           document.body.appendChild(a); a.click();
           setTimeout(() => a.remove(), 1500);
-        } catch (e) {}
+        } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
       }
 
       function finishVideoExport(chunks, audioLabel) {
@@ -2385,7 +2384,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
           showToast('تعذر تسجيل بيانات الفيديو الصالحة. جرّب تقليل الدقة إلى 720p وإعادة المحاولة.', 'error');
           return;
         }
-        if (state.wbVideoBlobUrl) { try { URL.revokeObjectURL(state.wbVideoBlobUrl); } catch (e) {} }
+        if (state.wbVideoBlobUrl) { try { URL.revokeObjectURL(state.wbVideoBlobUrl); } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); } }
         state.wbVideoBlobUrl = URL.createObjectURL(blob);
         el.wbVideoPreview.src = state.wbVideoBlobUrl;
         el.wbDownloadVideoLink.href = state.wbVideoBlobUrl;
@@ -2523,7 +2522,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
               }
             }
           }
-        } catch (netErr) {}
+        } catch (netErr) { if (window.p2aLogError) p2aLogError('04-whiteboard', netErr); }
       }
 
       function injectWbControls() {
@@ -2762,7 +2761,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
           credit.dir = 'ltr';
           credit.textContent = 'Illustrations: OpenMoji (CC BY-SA 4.0) · Line Icons: Lucide & Tabler (MIT)';
           el.wbIconResults.parentElement.appendChild(credit);
-        } catch (e) {}
+        } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
       }
 
       // ==================== V44 PROFESSIONAL VISUAL ENGINES ====================
@@ -2789,7 +2788,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
       function v44License(ic) { return ic.kind === 'd' ? 'CC BY-SA 4.0' : 'MIT'; }
       function v44Style(ic) { return ic.kind === 'd' ? 'colored' : 'line'; }
       function v44GetActiveScene() { return state.wbScenes[state.wbCurrentSceneIdx] || null; }
-      function v44ScheduleSave() { try { if (typeof v43ScheduleSave === 'function') v43ScheduleSave(); } catch (_) {} }
+      function v44ScheduleSave() { try { if (typeof v43ScheduleSave === 'function') v43ScheduleSave(); } catch (_) { if (window.p2aLogError) p2aLogError('04-whiteboard', _); } }
 
       function v44RenderAssetResults() {
         const host = document.getElementById('wb-v44-assets-results'); if (!host) return;
@@ -2876,7 +2875,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
             liveSvg.style.cssText='position:fixed;left:-10000px;top:-10000px;width:'+vb[2]+'px;height:'+vb[3]+'px;visibility:hidden;pointer-events:none';
             document.body.appendChild(liveSvg);
             const nodes=[...liveSvg.querySelectorAll('path,line,polyline,polygon,rect,circle,ellipse')].slice(0,140);
-            const paths=nodes.map((node)=>{let m=[1,0,0,1,0,0];try{const c=node.getCTM();if(c)m=[c.a,c.b,c.c,c.d,c.e,c.f];}catch(_){};return {d:v44ShapeToPath(node),matrix:m,fill:(node.getAttribute('fill')||'none').slice(0,40),stroke:(node.getAttribute('stroke')||'#37332D').slice(0,40),width:Math.max(.5,Math.min(16,parseFloat(node.getAttribute('stroke-width'))||2.5))};}).filter(x=>x.d && x.d.length<30000);
+            const paths=nodes.map((node)=>{let m=[1,0,0,1,0,0];try{const c=node.getCTM();if(c)m=[c.a,c.b,c.c,c.d,c.e,c.f];}catch (_) { if (window.p2aLogError) p2aLogError('04-whiteboard', _); };return {d:v44ShapeToPath(node),matrix:m,fill:(node.getAttribute('fill')||'none').slice(0,40),stroke:(node.getAttribute('stroke')||'#37332D').slice(0,40),width:Math.max(.5,Math.min(16,parseFloat(node.getAttribute('stroke-width'))||2.5))};}).filter(x=>x.d && x.d.length<30000);
             liveSvg.remove();
             if(!paths.length) throw new Error('لم أجد مسارات قابلة للتحريك. حوّل العناصر إلى Paths في برنامج الرسم ثم أعد التصدير.');
             const id='svg_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);
@@ -2910,7 +2909,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
             ctx.stroke(path); ctx.setLineDash([]);
             if(local>.94 && p.fill && p.fill!=='none') { ctx.fillStyle=p.fill; ctx.globalAlpha=Math.min(1,(local-.94)/.06); ctx.fill(path); }
             ctx.restore();
-          } catch(_) {}
+          } catch (_) { if (window.p2aLogError) p2aLogError('04-whiteboard', _); }
         });
         ctx.restore();
       }
@@ -2983,7 +2982,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
         wrap.querySelector('#wb-v44-svg-file').addEventListener('change',e=>{v44ImportSvg(e.target.files?.[0]);e.target.value='';});
         wrap.querySelector('#wb-v44-apply-motion').addEventListener('click',v44ApplyAnimationControls);
         wrap.querySelector('#wb-v44-asset-query').addEventListener('keydown',e=>{if(e.key==='Enter')v44RenderAssetResults();});
-        try { const saved=JSON.parse(localStorage.getItem('p2a_v44_custom_svg')||'[]'); if(!state.wbCustomAssets?.length)state.wbCustomAssets=saved; } catch(_) {}
+        try { const saved=JSON.parse(localStorage.getItem('p2a_v44_custom_svg')||'[]'); if(!state.wbCustomAssets?.length)state.wbCustomAssets=saved; } catch (_) { if (window.p2aLogError) p2aLogError('04-whiteboard', _); }
         // Deferred until Whiteboard view is opened via P2A_ensureWhiteboardAssets()
       }
       // Wrap the existing frame renderer: keep its original drawing/hand system, then apply
@@ -3099,7 +3098,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
         // Actions are drawn after the illustration, in the reserved right-side workspace.
         const actionTip = wb45DrawActionPlan(ctx, scene, t);
         const live = actionTip || illustrationTip;
-        if (opts.hand && t < .985 && state.wbShowHand !== false) drawHandNear(ctx, live);
+        if (opts.hand && t < .985 && state.wbShowHand !== false) ((window.P2A_HOOKS && window.P2A_HOOKS.drawHand) || drawHandNear)(ctx, live);
         SFX.pen(live);
       }
       renderWhiteboardFrame = function(scene, t, opts = {}) {
@@ -3247,7 +3246,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
         const sentence = state.sentences[state.currentIndex];
         if (!sentence || state.bookmarks.some((b) => b.text === sentence)) return;
         state.bookmarks.unshift({ text: sentence, date: Date.now() });
-        try { localStorage.setItem('p2a_bookmarks', JSON.stringify(state.bookmarks)); } catch (e) {}
+        try { localStorage.setItem('p2a_bookmarks', JSON.stringify(state.bookmarks)); } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
         renderBookmarks(); renderReaderView(); showToast('تم حفظ الإشارة المرجعية', 'success');
       });
 
@@ -3371,7 +3370,8 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
           localStorage.setItem('p2a_v43_autosave', serialized);
           if (v43Status) { v43Status.textContent = 'تم الحفظ تلقائياً'; v43Status.className = 'text-[10px] rounded-full bg-emerald-50 text-emerald-800 px-2.5 py-1'; }
         } catch (err) {
-          if (v43Status) { v43Status.textContent = 'تعذر الحفظ المحلي — نزّل JSON'; v43Status.className = 'text-[10px] rounded-full bg-amber-50 text-amber-800 px-2.5 py-1'; }
+          p2aLogError('Autosave.localStorage', err);
+          if (v43Status) { v43Status.textContent = 'امتلأت الذاكرة المحلية — نزّل JSON'; v43Status.className = 'text-[10px] rounded-full bg-amber-50 text-amber-800 px-2.5 py-1'; }
         }
       }
       function v43ScheduleSave() {
@@ -3442,7 +3442,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
       try {
         const draft = localStorage.getItem('p2a_v43_autosave');
         if (draft && !state.wbScenes.length) { const p = JSON.parse(draft); if (p && p.format === 'paper2audio-project') { state.wbProjectName = p.name || 'مشروعي الأول'; v43ProjectName.value = state.wbProjectName; if (p.scenes && p.scenes.length) v43ApplyProject(p); } }
-      } catch (e) {}
+      } catch (e) { if (window.p2aLogError) p2aLogError('04-whiteboard', e); }
       setInterval(() => { if (state.wbScenes.length || (state.rawText && state.rawText !== SAMPLE_TEXTS.habits)) v43SaveLocal(); }, 15000);
 
       window.P2A_ensureWhiteboardAssets = function () {
@@ -3462,7 +3462,7 @@ WHITEBOARD ACTION PLAN (required): return 2-4 ordered actions for each scene, no
         if (_initMode !== 'audio' && !el.viewWhiteboardStudio.classList.contains('hidden')) {
           window.P2A_ensureWhiteboardAssets();
         }
-      } catch (_) {}
+      } catch (_) { if (window.p2aLogError) p2aLogError('04-whiteboard', _); }
       v44BuildPanels();
       wb45BuildPanel();
       if (window.lucide) window.lucide.createIcons();

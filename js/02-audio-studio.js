@@ -138,7 +138,7 @@
           delBtn.textContent = '×';
           delBtn.addEventListener('click', () => {
             state.bookmarks.splice(i, 1);
-            try { localStorage.setItem('p2a_bookmarks', JSON.stringify(state.bookmarks)); } catch (e) {}
+            try { localStorage.setItem('p2a_bookmarks', JSON.stringify(state.bookmarks)); } catch (e) { if (window.p2aLogError) p2aLogError('02-audio-studio', e); }
             renderBookmarks(); renderReaderView();
           });
           item.appendChild(textBtn); item.appendChild(delBtn);
@@ -285,7 +285,7 @@
           let timer = null;
           const resetWatchdog = () => {
             if (timer) clearTimeout(timer);
-            timer = setTimeout(() => { try { w.terminate(); } catch (e) {} reject(new Error('KOKORO_WORKER_TIMEOUT')); }, 120000);
+            timer = setTimeout(() => { try { w.terminate(); } catch (e) { if (window.p2aLogError) p2aLogError('02-audio-studio', e); } reject(new Error('KOKORO_WORKER_TIMEOUT')); }, 120000);
           };
           resetWatchdog();
 
@@ -296,7 +296,7 @@
               if (progressCb) progressCb(d.msg, d.pct);
             } else if (d.type === 'ready') {
               if (timer) clearTimeout(timer);
-              try { URL.revokeObjectURL(blobUrl); } catch (e) {}
+              try { URL.revokeObjectURL(blobUrl); } catch (e) { if (window.p2aLogError) p2aLogError('02-audio-studio', e); }
               resolve({
                 _isWorker: true,
                 generate(text, opts = {}) {
@@ -316,19 +316,21 @@
                 const p = pending.get(d.id); pending.delete(d.id);
                 p.rej(new Error(d.error));
               } else {
-                try { w.terminate(); } catch (e) {}
+                try { w.terminate(); } catch (e) { if (window.p2aLogError) p2aLogError('02-audio-studio', e); }
                 reject(new Error(d.error));
               }
             }
           };
-          w.onerror = (err) => { try { err.preventDefault?.(); } catch (e) {} if (timer) clearTimeout(timer); try { w.terminate(); } catch (e) {} reject(err); };
+          w.onerror = (err) => { try { err.preventDefault?.(); } catch (e) { if (window.p2aLogError) p2aLogError('02-audio-studio', e); } if (timer) clearTimeout(timer); try { w.terminate(); } catch (e) { if (window.p2aLogError) p2aLogError('02-audio-studio', e); } reject(err); };
           w.postMessage({ id: 0, type: 'init' });
         });
       }
 
       async function ensureKokoroLoaded(progressCb) {
         if (state.kokoroTTS) return state.kokoroTTS;
-        if (state.kokoroFailed) throw new Error('KOKORO_UNAVAILABLE');
+        if (state.kokoroLastFailAt && (Date.now() - state.kokoroLastFailAt) < 5000) {
+          throw new Error('KOKORO_COOLDOWN');
+        }
         if (state.kokoroLoadPromise) return state.kokoroLoadPromise;
 
         state.kokoroLoadPromise = (async () => {
@@ -340,7 +342,7 @@
               // Fallback to main thread module import if Blob module Worker is restricted
               if (progressCb) progressCb('جاري تحميل مكتبة Kokoro AI...', 10);
               const { KokoroTTS } = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js');
-              const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('KOKORO_TIMEOUT')), 18000));
+              const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('KOKORO_TIMEOUT')), 90000));
               const loadPromise = KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
                 dtype: 'q8', device: 'wasm',
                 progress_callback: (p) => {
@@ -355,8 +357,12 @@
             if (window.lucide) window.lucide.createIcons();
             return tts;
           } catch (err) {
-            state.kokoroFailed = true;
-            el.aiModelStatus.innerHTML = '<i data-lucide="zap" class="w-3.5 h-3.5 text-[#B45309] shrink-0"></i><span>تم التبديل تلقائياً لأصوات المتصفح الطبيعية لسرعة التشغيل والتوافق.</span>';
+            state.kokoroLastFailAt = Date.now();
+            state.kokoroFailCount = (state.kokoroFailCount || 0) + 1;
+            state.kokoroFailed = false;
+            p2aLogError('Kokoro.load', err);
+            const reason = err && err.message === 'KOKORO_TIMEOUT' ? 'انتهت مهلة التحميل (90ث)' : 'تعذر الاتصال بنموذج AI';
+            el.aiModelStatus.innerHTML = `<i data-lucide="zap" class="w-3.5 h-3.5 text-[#B45309] shrink-0"></i><span>${reason} — تم التحويل مؤقتاً لصوت المتصفح.</span> <button type="button" onclick="window.P2A_retryKokoro && window.P2A_retryKokoro()" class="underline font-semibold text-indigo-700 mr-1">إعادة المحاولة</button>`;
             if (window.lucide) window.lucide.createIcons();
             throw err;
           } finally {
@@ -365,6 +371,15 @@
         })();
         return state.kokoroLoadPromise;
       }
+
+
+      window.P2A_retryKokoro = function() {
+        state.kokoroLastFailAt = 0;
+        state.kokoroFailed = false;
+        ensureKokoroLoaded((msg, pct) => {
+          if (el.aiModelStatus) el.aiModelStatus.textContent = `${msg} (${pct || 0}%)`;
+        }).catch((e) => p2aLogError('Kokoro.retry', e));
+      };
 
       function updatePlayerUI() {
         const total = state.sentences.length;
@@ -473,6 +488,55 @@
       }
 
       async function encodeFloat32ToMp3Blob(float32Array, sampleRate, onProgress) {
+        // Prefer off-main-thread Web Worker encoding so long files never freeze the UI
+        if (typeof Worker !== 'undefined' && typeof Blob !== 'undefined') {
+          try {
+            const workerSrc = `
+              importScripts('https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js');
+              self.onmessage = function(ev) {
+                try {
+                  const { floatData, sr } = ev.data;
+                  const enc = new lamejs.Mp3Encoder(1, sr, 128);
+                  const samples = new Int16Array(floatData.length);
+                  for (let i = 0; i < floatData.length; i++) {
+                    const s = Math.max(-1, Math.min(1, floatData[i]));
+                    samples[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+                  }
+                  const chunks = [];
+                  let frames = 0;
+                  for (let i = 0; i < samples.length; i += 1152) {
+                    const buf = enc.encodeBuffer(samples.subarray(i, i + 1152));
+                    if (buf.length > 0) chunks.push(buf);
+                    frames++;
+                    if (frames % 80 === 0) self.postMessage({ type: 'progress', pct: 95 + Math.round((i / Math.max(1, samples.length)) * 4) });
+                  }
+                  const endBuf = enc.flush();
+                  if (endBuf.length > 0) chunks.push(endBuf);
+                  self.postMessage({ type: 'done', blob: new Blob(chunks, { type: 'audio/mp3' }) });
+                } catch (err) {
+                  self.postMessage({ type: 'error', message: err && err.message ? err.message : String(err) });
+                }
+              };
+            `;
+            const wUrl = URL.createObjectURL(new Blob([workerSrc], { type: 'application/javascript' }));
+            const workerBlob = await new Promise((resolve, reject) => {
+              const w = new Worker(wUrl);
+              const cleanup = () => { try { w.terminate(); } catch (e) { p2aLogError('MP3Worker.terminate', e); } try { URL.revokeObjectURL(wUrl); } catch (e) { p2aLogError('MP3Worker.revoke', e); } };
+              w.onmessage = (ev) => {
+                if (!ev.data) return;
+                if (ev.data.type === 'progress' && onProgress) onProgress(ev.data.pct);
+                else if (ev.data.type === 'done') { cleanup(); resolve(ev.data.blob); }
+                else if (ev.data.type === 'error') { cleanup(); reject(new Error(ev.data.message)); }
+              };
+              w.onerror = (err) => { cleanup(); reject(err); };
+              w.postMessage({ floatData: float32Array, sr: sampleRate });
+            });
+            if (workerBlob) return workerBlob;
+          } catch (workerErr) {
+            p2aLogError('MP3Worker.fallback', workerErr);
+          }
+        }
+        // Safe yielded main-thread fallback
         const mp3encoder = new window.lamejs.Mp3Encoder(1, sampleRate, 128);
         const samples = new Int16Array(float32Array.length);
         for (let i = 0; i < float32Array.length; i++) {
@@ -513,28 +577,35 @@
         processor.onaudioprocess = (e) => recordedChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
         source.connect(processor); processor.connect(audioCtx.destination);
 
-        const profile = state.engine === 'ai' ? pickBestBrowserVoiceForAiProfile(state.selectedAiVoice) : null;
-        window.speechSynthesis.cancel();
-        for (let i = 0; i < state.sentences.length; i++) {
-          setProgress(`جاري تسجيل الجملة ${i + 1} من ${state.sentences.length}...`, 20 + Math.round(((i + 1) / state.sentences.length) * 70));
-          await new Promise((resolve) => {
-            const u = new SpeechSynthesisUtterance(state.sentences[i]);
-            u.rate = state.speed;
-            if (profile) { u.lang = profile.lang; u.pitch = profile.pitch; if (profile.voice) u.voice = profile.voice; }
-            else {
-              u.lang = 'en-US'; u.pitch = state.pitch;
-              const chosen = state.browserVoices.find((v) => v.voiceURI === state.selectedBrowserVoiceURI);
-              if (chosen) u.voice = chosen;
-              if (resolveStudioMode() === 'story' && /["“]/.test(scenes[i].text)) { u.pitch = Math.min(1.4, state.pitch + 0.16); }
-            }
-            u.onend = resolve; u.onerror = resolve;
-            window.speechSynthesis.speak(u);
-          });
-        }
-        processor.disconnect(); source.disconnect();
-        stream.getTracks().forEach((t) => t.stop());
         const sr = audioCtx.sampleRate;
-        await audioCtx.close();
+        try {
+          const profile = state.engine === 'ai' ? pickBestBrowserVoiceForAiProfile(state.selectedAiVoice) : null;
+          window.speechSynthesis.cancel();
+          for (let i = 0; i < state.sentences.length; i++) {
+            const sentenceText = String(state.sentences[i] || '');
+            if (!sentenceText) continue;
+            setProgress(`جاري تسجيل الجملة ${i + 1} من ${state.sentences.length}...`, 20 + Math.round(((i + 1) / state.sentences.length) * 70));
+            await new Promise((resolve) => {
+              const u = new SpeechSynthesisUtterance(sentenceText);
+              u.rate = state.speed;
+              if (profile) { u.lang = profile.lang; u.pitch = profile.pitch; if (profile.voice) u.voice = profile.voice; }
+              else {
+                u.lang = 'en-US'; u.pitch = state.pitch;
+                const chosen = state.browserVoices.find((v) => v.voiceURI === state.selectedBrowserVoiceURI);
+                if (chosen) u.voice = chosen;
+                if (resolveStudioMode() === 'story' && /["“]/.test(sentenceText)) { u.pitch = Math.min(1.4, state.pitch + 0.16); }
+              }
+              u.onend = resolve; u.onerror = resolve;
+              window.speechSynthesis.speak(u);
+            });
+          }
+        } finally {
+          try { window.speechSynthesis.cancel(); } catch (e) { p2aLogError('Speech.cancel', e); }
+          try { processor.disconnect(); } catch (e) { p2aLogError('Speech.procDisconnect', e); }
+          try { source.disconnect(); } catch (e) { p2aLogError('Speech.srcDisconnect', e); }
+          try { stream.getTracks().forEach((t) => t.stop()); } catch (e) { p2aLogError('Speech.stopTracks', e); }
+          try { if (audioCtx.state !== 'closed') await audioCtx.close(); } catch (e) { p2aLogError('Speech.closeCtx', e); }
+        }
         setProgress('جاري ضغط الصوت إلى MP3...', 95);
         const merged = new Float32Array(recordedChunks.reduce((a, c) => a + c.length, 0));
         let off = 0;

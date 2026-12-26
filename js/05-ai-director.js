@@ -83,6 +83,29 @@ function WB3_elementToPathD(node) {
   return '';
 }
 
+function WB3_easeInOut(t) {
+  const x = Math.max(0, Math.min(1, Number(t) || 0));
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+
+function WB3_orderPathsNearestNeighbor(strokes) {
+  if (!Array.isArray(strokes) || strokes.length < 3) return strokes;
+  const rem = strokes.slice().sort((a, b) => (b.len || 0) - (a.len || 0));
+  const ordered = [rem.shift()];
+  while (rem.length) {
+    const prev = ordered[ordered.length - 1];
+    const endPt = (prev && prev.pts && prev.pts[prev.pts.length - 1]) || { x: 0, y: 0 };
+    let bestIdx = 0, bestDist = Infinity;
+    for (let i = 0; i < rem.length; i++) {
+      const sPt = (rem[i] && rem[i].pts && rem[i].pts[0]) || { x: 0, y: 0 };
+      const dist = Math.hypot(sPt.x - endPt.x, sPt.y - endPt.y);
+      if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+    }
+    ordered.push(rem.splice(bestIdx, 1)[0]);
+  }
+  return ordered;
+}
+
 function WB3_parseCustomSvg(svgMarkup) {
   if (!svgMarkup || typeof svgMarkup !== 'string') return null;
   if (WB3_SvgCache.has(svgMarkup)) return WB3_SvgCache.get(svgMarkup);
@@ -123,7 +146,7 @@ function WB3_parseCustomSvg(svgMarkup) {
       if (transforms.length) pEl.setAttribute('transform', transforms.join(' '));
       hostSvg.appendChild(pEl);
       let len = 0;
-      try { len = pEl.getTotalLength(); } catch (e) {}
+      try { len = pEl.getTotalLength(); } catch (e) { if (window.p2aLogError) p2aLogError('05-ai-director', e); }
       if (!(len > 0.5)) return;
 
       let ctm = null;
@@ -131,7 +154,7 @@ function WB3_parseCustomSvg(svgMarkup) {
         const hostCtm = hostSvg.getScreenCTM();
         const nodeCtm = pEl.getScreenCTM();
         if (hostCtm && nodeCtm) ctm = hostCtm.inverse().multiply(nodeCtm);
-      } catch (e) {}
+      } catch (e) { if (window.p2aLogError) p2aLogError('05-ai-director', e); }
       const steps = Math.min(80, Math.max(12, Math.ceil(len * 0.25)));
       const pts = [];
       for (let s = 0; s <= steps; s++) {
@@ -156,21 +179,9 @@ function WB3_parseCustomSvg(svgMarkup) {
       });
     });
 
-    // Nearest-neighbor TSP stroke ordering so the drawing hand moves smoothly without jumping
+    // Nearest-neighbor stroke ordering (delegated to clean reusable helper)
     if (strokes.length > 2) {
-      const rem = strokes.slice().sort((a, b) => (b.len || 0) - (a.len || 0));
-      const ordered = [rem.shift()];
-      while (rem.length) {
-        const prev = ordered[ordered.length - 1];
-        const endPt = prev.pts[prev.pts.length - 1] || { x: 0, y: 0 };
-        let bestIdx = 0, bestDist = Infinity;
-        for (let i = 0; i < rem.length; i++) {
-          const sPt = rem[i].pts[0] || { x: 0, y: 0 };
-          const dist = Math.hypot(sPt.x - endPt.x, sPt.y - endPt.y);
-          if (dist < bestDist) { bestDist = dist; bestIdx = i; }
-        }
-        ordered.push(rem.splice(bestIdx, 1)[0]);
-      }
+      const ordered = WB3_orderPathsNearestNeighbor(strokes);
       strokes.splice(0, strokes.length, ...ordered);
     }
 
@@ -1036,7 +1047,7 @@ const AIDirectorV3 = {
       if (!s.steps || !Array.isArray(s.steps)) s.steps = steps;
       else s.steps = tpl === 'cause_effect_pairs' ? s.steps : steps;
       if (repairs.length) {
-        try { console.debug('[WB3 Director Guard]', repairs.join(', ')); } catch (_) {}
+        try { console.debug('[WB3 Director Guard]', repairs.join(', ')); } catch (_) { if (window.p2aLogError) p2aLogError('05-ai-director', _); }
       }
       return s;
     }
@@ -1170,12 +1181,24 @@ FAMILY F — EDITORIAL & SPOTLIGHT (NO DRAWING):
       }
     }
 
-    // Run AI Director Guard & Auto-Repair on every scene before SVG matching / rendering
+    // Run AI Director Guard & Auto-Repair with WHOLE-VIDEO diversity tracking
     const validatedScenes = [];
+    const _tplCounts = {};
     for (let vi = 0; vi < allSegScenes.length; vi++) {
       const pLayout = validatedScenes.length ? validatedScenes[validatedScenes.length - 1].layoutTemplate : '';
       const pFamily = pLayout ? (WB3_TEMPLATE_FAMILY[pLayout] || '') : '';
-      validatedScenes.push(WB3_validateAndRepairScene(allSegScenes[vi], pLayout, pFamily));
+      const vScene = WB3_validateAndRepairScene(allSegScenes[vi], pLayout, pFamily);
+      const recent5 = validatedScenes.slice(-5).map(x => x.layoutTemplate);
+      // Soft diversify if the exact template already appeared in the last 3 scenes OR >= 4x in video
+      if (recent5.slice(-3).includes(vScene.layoutTemplate) && vScene.layoutTemplate !== 'hero_visual') {
+        const alts = ['key_points', 'typography_quote', 'process_steps', 'hero_visual'];
+        const picked = alts.find(a => a !== pLayout && !recent5.slice(-2).includes(a) && (_tplCounts[a] || 0) <= (_tplCounts[vScene.layoutTemplate] || 0));
+        if (picked && (picked === 'hero_visual' || picked === 'typography_quote' || (Array.isArray(vScene.steps) && vScene.steps.length >= 2))) {
+          vScene.layoutTemplate = picked;
+        }
+      }
+      _tplCounts[vScene.layoutTemplate] = (_tplCounts[vScene.layoutTemplate] || 0) + 1;
+      validatedScenes.push(vScene);
     }
     const segData = { genre: detectedGenre, scenes: validatedScenes };
     if (!segData.scenes.length) {
@@ -1344,14 +1367,14 @@ Return JSON ONLY.`;
       .trim();
 
     // Direct parse
-    try { return JSON.parse(txt); } catch (_) {}
+    try { return JSON.parse(txt); } catch (_) { if (window.p2aLogError) p2aLogError('05-ai-director', _); }
 
     // Extract outermost JSON object
     const firstBrace = txt.indexOf('{');
     const lastBrace = txt.lastIndexOf('}');
     if (firstBrace !== -1 && lastBrace > firstBrace) {
       txt = txt.slice(firstBrace, lastBrace + 1);
-      try { return JSON.parse(txt); } catch (_) {}
+      try { return JSON.parse(txt); } catch (_) { if (window.p2aLogError) p2aLogError('05-ai-director', _); }
     } else if (firstBrace !== -1) {
       txt = txt.slice(firstBrace);
     }
@@ -1362,7 +1385,7 @@ Return JSON ONLY.`;
       .replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g, '$1"$2":');
 
     const cleaned = sanitizeJson(txt);
-    try { return JSON.parse(cleaned); } catch (_) {}
+    try { return JSON.parse(cleaned); } catch (_) { if (window.p2aLogError) p2aLogError('05-ai-director', _); }
 
     // If truncated mid-output, walk characters to close open string/brackets or trim to last complete object in array
     const repairTruncated = (s) => {
@@ -1385,7 +1408,7 @@ Return JSON ONLY.`;
       }
       if (lastCompleteObjEnd > 0) {
         const prefix = sanitizeJson(s.slice(0, lastCompleteObjEnd + 1));
-        try { return JSON.parse(prefix + ']}'); } catch (_) {}
+        try { return JSON.parse(prefix + ']}'); } catch (_) { if (window.p2aLogError) p2aLogError('05-ai-director', _); }
       }
       let out = s.replace(/,\s*$/, '');
       if (inStr) out += '"';
@@ -1430,7 +1453,7 @@ Return JSON ONLY.`;
     }
     if (!res.ok) {
       let msg = `OpenAI API error (${res.status})`;
-      try { const d = await res.json(); msg = d.error?.message || msg; } catch (e) {}
+      try { const d = await res.json(); msg = d.error?.message || msg; } catch (e) { if (window.p2aLogError) p2aLogError('05-ai-director', e); }
       throw new Error(msg);
     }
     const payload = await res.json();
@@ -1462,7 +1485,7 @@ Return JSON ONLY.`;
     }
     if (!res.ok) {
       let msg = `Gemini API error (${res.status})`;
-      try { const d = await res.json(); msg = d.error?.message || msg; } catch (e) {}
+      try { const d = await res.json(); msg = d.error?.message || msg; } catch (e) { if (window.p2aLogError) p2aLogError('05-ai-director', e); }
       throw new Error(msg);
     }
     const payload = await res.json();
@@ -2659,12 +2682,25 @@ const GitHubSceneRepo = {
       this.branch = localStorage.getItem('p2a_gh_branch') || 'main';
       this.subpath = localStorage.getItem('p2a_gh_subpath') || '';
       this.customCatalogUrl = localStorage.getItem('p2a_gh_catalog_url') || '';
-      const cached = localStorage.getItem('p2a_gh_catalog_cache');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed?.items)) this.items = parsed.items;
+      // Migrate legacy 4.5MB cache out of localStorage to IndexedDB so autosave has full 5MB!
+      const legacy = localStorage.getItem('p2a_gh_catalog_cache');
+      if (legacy) {
+        try {
+          const parsed = JSON.parse(legacy);
+          if (Array.isArray(parsed?.items)) {
+            this.items = parsed.items;
+            if (window.P2A_DB) window.P2A_DB.set('p2a_gh_catalog_cache', { items: parsed.items.slice(0, 25000) });
+          }
+          localStorage.removeItem('p2a_gh_catalog_cache');
+        } catch (migErr) { p2aLogError('GitHubRepo.migrateCache', migErr); }
+      } else if (window.P2A_DB) {
+        window.P2A_DB.get('p2a_gh_catalog_cache').then((parsed) => {
+          if (parsed && Array.isArray(parsed.items) && !this.items.length) {
+            this.items = parsed.items;
+          }
+        }).catch((dbErr) => p2aLogError('GitHubRepo.idbLoad', dbErr));
       }
-    } catch (e) {}
+    } catch (e) { if (window.p2aLogError) p2aLogError('05-ai-director', e); }
   },
 
   saveSettings(repoInput, branch, customUrl = '') {
@@ -2678,7 +2714,7 @@ const GitHubSceneRepo = {
       localStorage.setItem('p2a_gh_branch', this.branch);
       localStorage.setItem('p2a_gh_subpath', this.subpath);
       localStorage.setItem('p2a_gh_catalog_url', this.customCatalogUrl);
-    } catch (e) {}
+    } catch (e) { if (window.p2aLogError) p2aLogError('05-ai-director', e); }
     return parsed;
   },
 
@@ -2755,7 +2791,7 @@ const GitHubSceneRepo = {
               .filter(p => /\.svg$/i.test(p));
             if (svgPaths.length) {
               this.branch = br;
-              try { localStorage.setItem('p2a_gh_branch', br); } catch (e) {}
+              try { localStorage.setItem('p2a_gh_branch', br); } catch (e) { if (window.p2aLogError) p2aLogError('05-ai-director', e); }
               data = { items: this._pathsToItems(svgPaths) };
               break;
             } else {
@@ -2776,7 +2812,7 @@ const GitHubSceneRepo = {
             branchesToTry.unshift(meta.default_branch);
           }
         }
-      } catch (e) {}
+      } catch (e) { if (window.p2aLogError) p2aLogError('05-ai-director', e); }
 
       for (const br of branchesToTry) {
         try {
@@ -2789,7 +2825,7 @@ const GitHubSceneRepo = {
           const treeData = await res.json();
           if (Array.isArray(treeData?.tree)) {
             this.branch = br;
-            try { localStorage.setItem('p2a_gh_branch', br); } catch (e) {}
+            try { localStorage.setItem('p2a_gh_branch', br); } catch (e) { if (window.p2aLogError) p2aLogError('05-ai-director', e); }
             const svgPaths = treeData.tree
               .filter(n => n.type === 'blob' && /\.svg$/i.test(n.path))
               .map(n => n.path);
@@ -2810,9 +2846,11 @@ const GitHubSceneRepo = {
     this.items = data.items;
     this.loadedRepoKey = key;
     try {
-      const serialized = JSON.stringify({ items: this.items.slice(0, 25000) });
-      if (serialized.length < 4500000) localStorage.setItem('p2a_gh_catalog_cache', serialized);
-    } catch (e) {}
+      if (window.P2A_DB) {
+        window.P2A_DB.set('p2a_gh_catalog_cache', { items: this.items.slice(0, 25000) });
+      }
+      localStorage.removeItem('p2a_gh_catalog_cache');
+    } catch (e) { p2aLogError('GitHubRepo.saveCache', e); }
     return this.items.length;
   },
 
@@ -2894,7 +2932,7 @@ const GitHubSceneRepo = {
           this.svgCache.set(relPath, text);
           return text;
         }
-      } catch (e) {}
+      } catch (e) { if (window.p2aLogError) p2aLogError('05-ai-director', e); }
       return null;
     }
     const urls = [this.buildAssetUrl(relPath, false), this.buildAssetUrl(relPath, true)];
@@ -2907,7 +2945,7 @@ const GitHubSceneRepo = {
           this.svgCache.set(relPath, text);
           return text;
         }
-      } catch (e) {}
+      } catch (e) { if (window.p2aLogError) p2aLogError('05-ai-director', e); }
     }
     return null;
   },
@@ -3088,10 +3126,23 @@ const SketchTracerEngine = {
   }
 };
 
+function WB3_sanityCheckElement(elItem, W, H) {
+  if (!elItem || typeof elItem !== 'object') return;
+  if (typeof elItem.x === 'number' && !Number.isFinite(elItem.x)) elItem.x = W * 0.1;
+  if (typeof elItem.y === 'number' && !Number.isFinite(elItem.y)) elItem.y = H * 0.2;
+  if (typeof elItem.w === 'number' && elItem.w > W - 24) elItem.w = W - 24;
+  if (typeof elItem.h === 'number' && elItem.h > H - 24) elItem.h = H - 24;
+  if (typeof elItem.x === 'number' && typeof elItem.w === 'number') {
+    if (elItem.x < 12) elItem.x = 12;
+    if (elItem.x + elItem.w > W - 12) elItem.x = Math.max(12, W - 12 - elItem.w);
+  }
+}
+
 function WB3_drawPlanElements(ctx, plan, scene, t, W, H, ink, textInk, accent, thS, isPreview = false) {
   let liveTip = null;
   const setTip = (tp) => { if (tp && tp.drawing) liveTip = tp; else if (tp && !liveTip) liveTip = tp; };
   plan.elements.forEach((elItem, idx) => {
+    WB3_sanityCheckElement(elItem, W, H);
     const s0 = isPreview ? 0 : Math.max(0, Math.min(0.95, Number(elItem.start) || 0));
     const s1 = isPreview ? 0.01 : Math.max(s0 + 0.05, Math.min(1, Number(elItem.end) || 1));
     const p = isPreview ? 1 : wbClamp((t - s0) / (s1 - s0));
@@ -4260,12 +4311,22 @@ function WB3_renderScenePlan(ctx, scene, t, opts = {}) {
     ctx.restore();
     ctx.restore();
   } else {
-    if (state.wbCam !== false && opts.hand && plan.cameraBeats?.length && t > 0.02 && t < 0.96) {
-      const activeBeat = plan.cameraBeats.find(b => t >= b.tStart && t <= b.tEnd) || plan.cameraBeats[plan.cameraBeats.length - 1];
-      if (activeBeat) {
-        const z = 1 + (activeBeat.zoom - 1) * Math.sin(Math.PI * wbClamp(t));
-        const fx = Math.max(W * 0.22, Math.min(W * 0.78, activeBeat.cx));
-        const fy = Math.max(H * 0.22, Math.min(H * 0.78, activeBeat.cy));
+    if (state.wbCam !== false && opts.hand && t > 0.02 && t < 0.96) {
+      if (plan.cameraBeats && plan.cameraBeats.length) {
+        const activeBeat = plan.cameraBeats.find(b => t >= b.tStart && t <= b.tEnd) || plan.cameraBeats[plan.cameraBeats.length - 1];
+        if (activeBeat) {
+          const env = WB3_easeInOut(Math.sin(Math.PI * wbClamp(t)));
+          const z = 1 + (activeBeat.zoom - 1) * env;
+          const fx = Math.max(W * 0.22, Math.min(W * 0.78, activeBeat.cx));
+          const fy = Math.max(H * 0.22, Math.min(H * 0.78, activeBeat.cy));
+          ctx.translate(fx, fy); ctx.scale(z, z); ctx.translate(-fx, -fy);
+        }
+      } else {
+        // Gentle Focus-Follow Camera: ease-in zoom -> smooth pan -> pull-back to 1.0
+        const env = WB3_easeInOut(Math.sin(Math.PI * wbClamp(t)));
+        const z = 1 + 0.08 * env;
+        const fx = W * (0.46 + 0.08 * WB3_easeInOut(wbClamp(t)));
+        const fy = H * 0.50;
         ctx.translate(fx, fy); ctx.scale(z, z); ctx.translate(-fx, -fy);
       }
     }
@@ -4404,10 +4465,14 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
         }
         const saveChk = document.getElementById('wb3-save-api-key');
         try {
-          if (saveChk && saveChk.checked) localStorage.setItem(keyStorageName, apiKey);
-          else localStorage.removeItem(keyStorageName);
+          sessionStorage.setItem(keyStorageName, apiKey);
+          if (saveChk && saveChk.checked) {
+            localStorage.setItem(keyStorageName, apiKey);
+          } else {
+            localStorage.removeItem(keyStorageName);
+          }
           localStorage.setItem('p2a_ai_provider', provider);
-        } catch (e) {}
+        } catch (e) { p2aLogError('APIKey.save', e); }
 
         const customModelEl = document.getElementById('wb-gemini-custom-model');
         const model = (customModelEl?.value || '').trim() || modelEl?.value || (isOpenAI ? 'gpt-4o-mini' : 'gemini-3.5-flash-lite');
@@ -4505,6 +4570,11 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
       };
 
       drawHandNear = WB3_drawHandWithAngle;
+      if (window.P2A_HOOKS) {
+        window.P2A_HOOKS.runSceneDirector = runGeminiSceneDirector;
+        window.P2A_HOOKS.renderFrame = renderWhiteboardFrame;
+        window.P2A_HOOKS.drawHand = WB3_drawHandWithAngle;
+      }
 
       const _v46_syncEditor = syncSceneEditorInputs;
       syncSceneEditorInputs = function() {
@@ -4530,7 +4600,7 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
             }
             if (gKey) {
               gKey.placeholder = isOAI ? 'OpenAI API Key (sk-...)' : 'Gemini API Key (AIza...)';
-              try { gKey.value = localStorage.getItem(isOAI ? 'p2a_openai_key' : 'p2a_gemini_key') || ''; } catch (e) {}
+              try { const _k = isOAI ? 'p2a_openai_key' : 'p2a_gemini_key'; gKey.value = sessionStorage.getItem(_k) || localStorage.getItem(_k) || ''; } catch (e) { p2aLogError('APIKey.load', e); }
             }
             if (gBtn) {
               gBtn.textContent = isOAI ? 'إخراج كامل عبر ChatGPT (OpenAI)' : 'إخراج كامل عبر Gemini (AI Director)';
@@ -4543,10 +4613,10 @@ function WB3_drawLabelText(ctx, text, cx, cy, maxW, baseSize, color, p) {
               pSel.className = 'rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-900';
               pSel.innerHTML = '<option value="gemini">Google Gemini</option><option value="openai">ChatGPT / OpenAI</option>';
               let savedProv = 'gemini';
-              try { savedProv = localStorage.getItem('p2a_ai_provider') || 'gemini'; } catch (e) {}
+              try { savedProv = localStorage.getItem('p2a_ai_provider') || 'gemini'; } catch (e) { if (window.p2aLogError) p2aLogError('05-ai-director', e); }
               pSel.value = savedProv;
               pSel.addEventListener('change', () => {
-                try { localStorage.setItem('p2a_ai_provider', pSel.value); } catch (e) {}
+                try { localStorage.setItem('p2a_ai_provider', pSel.value); } catch (e) { if (window.p2aLogError) p2aLogError('05-ai-director', e); }
                 syncProviderUI(pSel.value);
               });
               gModel.before(pSel);
@@ -4882,4 +4952,4 @@ try {
   } else if (_p2aMode === 'whiteboard' && typeof switchMainView === 'function') {
     switchMainView('whiteboard');
   }
-} catch (_) {}
+} catch (_) { if (window.p2aLogError) p2aLogError('05-ai-director', _); }

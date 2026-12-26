@@ -353,13 +353,13 @@
         for (const sc of state.wbScenes) {
           if (sc.arText) { count++; continue; }
           try {
-            const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(sc.text.slice(0, 450))}&langpair=en|ar`);
+            const r = await p2aFetchWithTimeout(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(sc.text.slice(0, 450))}&langpair=en|ar`, {}, 10000, 1);
             if (r.ok) {
               const d = await r.json();
               const tr = d?.responseData?.translatedText;
               if (tr) { sc.arText = tr; count++; }
             }
-          } catch (e) {}
+          } catch (e) { p2aLogError('StoryEngine.translate', e); }
         }
         if (count > 0) {
           state.wbSubLang = 'ar';
@@ -388,7 +388,7 @@
         }
         showToast('جاري جلب النص من الرابط...', 'info');
         try {
-          const r = await fetch(`https://r.jina.ai/${url.trim()}`);
+          const r = await p2aFetchWithTimeout(`https://r.jina.ai/${url.trim()}`, {}, 15000, 1);
           if (!r.ok) throw new Error('HTTP ' + r.status);
           const txt = await r.text();
           const cleaned = txt.replace(/^Title:.*\n/gm, '').replace(/^URL Source:.*\n/gm, '').replace(/^Markdown Content:\s*/gm, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 12000);
@@ -420,7 +420,7 @@
           await new Promise((resolve) => {
             const img = new Image();
             img.crossOrigin = 'anonymous';
-            const timer = setTimeout(() => resolve(false), 12000);
+            const timer = setTimeout(() => resolve(false), 18000);
             img.onload = () => { clearTimeout(timer); sc.aiImg = img; ok++; resolve(true); };
             img.onerror = () => { clearTimeout(timer); resolve(false); };
             img.src = url;

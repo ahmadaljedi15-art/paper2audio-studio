@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Paper2Audio & Whiteboard Studio v46 Pro — استوديو السبورة البيضاء الاحترافي</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.6.347/pdf.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.6.347/pdf.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js" crossorigin="anonymous"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Patrick+Hand&family=Caveat:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./assets/css/styles.css?v=2" />
+  <link rel="stylesheet" href="./assets/css/styles.css?v=16" />
 </head>
 <body class="bg-[#FAF6F0] text-[#2C221E] min-h-screen flex flex-col">
 
@@ -550,10 +550,26 @@
   </section>
 
   <!-- Modular Scripts (order preserved for zero-regression classic global scope) -->
-  <script src="./js/01-config.js?v=3"></script>
-  <script src="./js/02-audio-studio.js"></script>
-  <script src="./js/03-story-engine.js"></script>
-  <script src="./js/04-whiteboard.js?v=4"></script>
-  <script src="./js/05-ai-director.js?v=14"></script>
+  <script src="./js/00-core.js?v=16"></script>
+  <script src="./js/01-config.js?v=16"></script>
+  <script src="./js/02-audio-studio.js?v=16"></script>
+  <script src="./js/03-story-engine.js?v=16"></script>
+  <script src="./js/04-whiteboard.js?v=16"></script>
+  <script src="./js/05-ai-director.js?v=16"></script>
+
+  <footer id="p2a-privacy-note" class="max-w-7xl mx-auto px-4 py-3 text-[11px] text-slate-500 border-t border-slate-200/70 mt-4">
+    <details class="cursor-pointer">
+      <summary class="font-semibold text-slate-600">ملاحظة الخصوصية والخدمات الخارجية</summary>
+      <p class="mt-1 leading-relaxed">
+        يعمل التطبيق محلياً بالكامل في متصفحك (GitHub Pages). لا يتم إرسال أي بيانات إلا عند تشغيل ميزة تتطلب خدمة خارجية:
+        الذكاء الاصطناعي (<code>generativelanguage.googleapis.com</code> / <code>api.openai.com</code>)،
+        الترجمة (<code>api.mymemory.translated.net</code>)،
+        توليد الصور (<code>image.pollinations.ai</code>)،
+        استيراد الروابط (<code>r.jina.ai</code>)،
+        وبحث الرسومات (<code>api.iconify.design</code> / <code>api.github.com</code>).
+        مفاتيح API تُحفظ افتراضياً في <code>sessionStorage</code> وتُمسح عند إغلاق التبويب ما لم تختر الحفظ المحلي صراحةً.
+      </p>
+    </details>
+  </footer>
 </body>
 </html>
